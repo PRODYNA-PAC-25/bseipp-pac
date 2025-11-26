@@ -4,7 +4,7 @@ Pydantic schemas for document-related API requests and responses.
 
 from datetime import datetime
 from typing import Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class CreateDocumentSchema(BaseModel):
@@ -35,8 +35,9 @@ class CreateDocumentSchema(BaseModel):
         default=None, description="Last processed timestamp"
     )
 
-    class Config:
-        populate_by_name = True  # Allow both 'metadata' and 'doc_metadata'
+    model_config = ConfigDict(
+        populate_by_name=True
+    )  # Allow both 'metadata' and 'doc_metadata'
 
 
 class UpdateDocumentSchema(BaseModel):
@@ -55,8 +56,9 @@ class UpdateDocumentSchema(BaseModel):
     last_scraped_at: Optional[datetime] = None
     last_processed_at: Optional[datetime] = None
 
-    class Config:
-        populate_by_name = True  # Allow both 'metadata' and 'doc_metadata'
+    model_config = ConfigDict(
+        populate_by_name=True
+    )  # Allow both 'metadata' and 'doc_metadata'
 
 
 class DocumentResponse(BaseModel):
@@ -78,9 +80,10 @@ class DocumentResponse(BaseModel):
     last_scraped_at: Optional[datetime] = None
     last_processed_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True  # Allows creating from ORM models
-        populate_by_name = True
+    model_config = ConfigDict(
+        from_attributes=True,  # Allows creating from ORM models
+        populate_by_name=True,
+    )
 
 
 # Alias for internal use

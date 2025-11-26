@@ -6,7 +6,7 @@ Tests basic CRUD operations against the test database.
 
 import pytest
 import hashlib
-from datetime import datetime
+from datetime import datetime, UTC
 
 from data.repositories.document_repository import DocumentRepository
 from data.schemas.document import CreateDocumentSchema, UpdateDocumentSchema
@@ -23,8 +23,13 @@ class TestDocumentRepository:
         test_content = "# Test Document\n\nThis is a test document."
         content_hash = hashlib.sha256(test_content.encode()).hexdigest()
 
+        # Use unique URL with timestamp to avoid conflicts
+        import time
+
+        unique_url = f"https://github.com/test/repo/blob/main/test-{time.time()}.md"
+
         doc_data = CreateDocumentSchema(
-            url="https://github.com/test/repo/blob/main/test.md",
+            url=unique_url,
             title="Test Document",
             source="azure",
             content=test_content,
@@ -33,7 +38,7 @@ class TestDocumentRepository:
             git_sha="abc123def456",
             doc_metadata={"category": "test", "tags": ["testing"]},
             status="pending",
-            last_scraped_at=datetime.utcnow(),
+            last_scraped_at=datetime.now(UTC).replace(tzinfo=None),
         )
 
         doc = await repo.create(doc_data)

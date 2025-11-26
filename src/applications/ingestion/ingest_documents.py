@@ -5,11 +5,11 @@ Coordinates the entire ingestion workflow:
 1. Fetch documents from external sources (GitHub API or Git clone)
 2. Check for changes (versioning)
 3. Store in database
-4. Queue for processing
+4. Optionally process immediately (chunk + embed)
 """
 
 import hashlib
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import List, Dict, Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,6 +53,8 @@ class DocumentIngestionOrchestrator:
         force_refresh: bool = False,
         limit: Optional[int] = None,
         use_bulk_clone: bool = False,
+        process_immediately: bool = False,
+        generate_embeddings: bool = True,
     ) -> Dict[str, Any]:
         """
         Ingest documents from a specific source.
@@ -64,9 +66,11 @@ class DocumentIngestionOrchestrator:
             limit: Maximum number of documents to ingest (for testing)
             use_bulk_clone: If True, uses git clone for bulk ingestion (faster for initial load).
                           If False, uses GitHub API (better for incremental updates)
+            process_immediately: If True, automatically chunk and embed newly ingested documents
+            generate_embeddings: Whether to generate embeddings (only applies if process_immediately=True)
 
         Returns:
-            Dict: Ingestion statistics
+            Dict: Ingestion statistics (includes processing stats if process_immediately=True)
         """
         logger.info(f"Starting ingestion from source: {source}")
 
@@ -100,6 +104,20 @@ class DocumentIngestionOrchestrator:
 
         # Process and store documents
         stats = await self._process_documents(doc_data_list, force_refresh)
+
+        # Optionally process documents immediately (chunk + embed)
+        if process_immediately and (stats["new"] > 0 or stats["updated"] > 0):
+            logger.info("Processing newly ingested documents immediately")
+            from applications.processing.chunk_documents import (
+                process_pending_documents,
+            )
+
+            processing_stats = await process_pending_documents(
+                db_session=self.db_session,
+                limit=stats["new"] + stats["updated"],  # Process all new/updated
+                generate_embeddings=generate_embeddings,
+            )
+            stats["processing"] = processing_stats
 
         logger.info(f"Ingestion complete. Stats: {stats}")
         return stats
@@ -174,7 +192,7 @@ class DocumentIngestionOrchestrator:
 
             # Update last_scraped_at timestamp
             update_schema = UpdateDocumentSchema(
-                last_scraped_at=datetime.utcnow(),
+                last_scraped_at=datetime.now(UTC).replace(tzinfo=None),
             )
             await self.doc_repo.update(existing_doc.id, update_schema)
 
@@ -195,7 +213,7 @@ class DocumentIngestionOrchestrator:
             doc_metadata=doc_data.doc_metadata,
             version=existing_doc.version + 1,
             status="pending",
-            last_scraped_at=datetime.utcnow(),
+            last_scraped_at=datetime.now(UTC).replace(tzinfo=None),
         )
         await self.doc_repo.update(existing_doc.id, update_schema)
 
@@ -227,7 +245,7 @@ class DocumentIngestionOrchestrator:
             doc_metadata=fetch_result.metadata,
             status="pending",
             version=1,
-            last_scraped_at=datetime.utcnow(),
+            last_scraped_at=datetime.now(UTC).replace(tzinfo=None),
         )
 
     def _get_fetcher(self, source: str, use_bulk_clone: bool = False):
@@ -280,6 +298,8 @@ async def ingest_documents(
     force_refresh: bool = False,
     limit: Optional[int] = None,
     use_bulk_clone: bool = False,
+    process_immediately: bool = False,
+    generate_embeddings: bool = True,
 ) -> Dict[str, Any]:
     """
     Convenience function to ingest documents from GitHub.
@@ -292,9 +312,11 @@ async def ingest_documents(
         limit: Max documents to ingest
         use_bulk_clone: If True, uses git clone for bulk ingestion (faster).
                        If False, uses GitHub API (better for incremental updates)
+        process_immediately: If True, automatically chunk and embed newly ingested documents
+        generate_embeddings: Whether to generate embeddings (only applies if process_immediately=True)
 
     Returns:
-        Dict: Ingestion statistics
+        Dict: Ingestion statistics (includes processing stats if process_immediately=True)
 
     Examples:
         # Initial bulk ingestion (fast)
@@ -305,6 +327,9 @@ async def ingest_documents(
 
         # Fetch specific documents
         await ingest_documents(db, "azure", document_ids=["articles/vm.md"])
+
+        # Ingest and process immediately (chunk + embed)
+        await ingest_documents(db, "azure", process_immediately=True)
     """
     orchestrator = DocumentIngestionOrchestrator(db_session)
     return await orchestrator.ingest_from_source(
@@ -313,4 +338,6 @@ async def ingest_documents(
         force_refresh=force_refresh,
         limit=limit,
         use_bulk_clone=use_bulk_clone,
+        process_immediately=process_immediately,
+        generate_embeddings=generate_embeddings,
     )
