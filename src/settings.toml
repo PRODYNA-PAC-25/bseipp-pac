@@ -1,45 +1,35 @@
-# Default environment
+# Default environment configuration
 [default]
 BASE_ENV = "dev"
-REGION = ""
-AWS_ACCOUNT_ID = ""
 
+# Database configuration (PostgreSQL)
 [default.database]
 URL = "localhost"
-NAME = "sre"
+NAME = "pac"
 PORT = 5432
-USER = "brianseipp"
+USER = "admin"
+# PASSWORD should be set via environment variable or .secrets.toml
 
+# Logging configuration
 [default.log]
 level = "INFO"
 save = false
 save_path = "./log"
 
-[default.s3]
-BUCKET = ""
-REGION = ""
-
-[default.docs]
-USER = "admin"
-
-[default.aws]
-AWS_DEFAULT_REGION="us-east-1"
-AWS_S3_BUCKET="sre-raw-data"
-
+# Langfuse configuration for LLM observability
 [default.langfuse]
-HOST_URL="https://cloud.langfuse.com"
-PROMPT_LABEL="production"
-ENVIRONMENT="default"
+HOST_URL = "https://cloud.langfuse.com"
+PROMPT_LABEL = "production"
+ENVIRONMENT = "default"
+# API keys should be set via environment variables:
+# LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY
 
-[default.langfuse.prompts]
-LEASE_INGESTION_PROMPT = "lease/ingestion"
-LEASE_TENANT_MATCH_PROMPT = "lease/tenant_match"
-LEASE_SPACE_EXTRACTION_PROMPT = "lease/space_extraction"
-
+# AWS Bedrock configuration for AI models
 [default.bedrock]
-REGION="us-east-1"
-MODEL="us.anthropic.claude-haiku-4-5-20251001-v1:0"
+REGION = "us-east-1"
+MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 
+# GitHub API configuration
 [default.github]
 # Rate limiting configuration for GitHub API
 # With authentication: 5000 requests/hour
@@ -60,3 +50,29 @@ owner = "MicrosoftDocs"
 name = "azure-docs"
 base_path = "articles"
 branch = "main"
+
+# Testing environment (overrides default settings)
+[testing]
+BASE_ENV = "testing"
+
+[testing.database]
+URL = "localhost"
+NAME = "pac_test"
+PORT = 5432
+USER = "admin"
+
+[testing.log]
+level = "DEBUG"
+save = false
+
+# Production environment (for future Azure deployment)
+[production]
+BASE_ENV = "production"
+
+[production.log]
+level = "WARNING"
+save = true
+save_path = "/var/log/pac"
+
+# Production database and secrets should be set via environment variables
+# or Azure Key Vault

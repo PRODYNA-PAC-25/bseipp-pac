@@ -9,12 +9,12 @@ import pytest
 from unittest.mock import Mock, patch
 from github import GithubException
 
-from logic.scraping.github_fetcher import (
+from logic.fetching.github_fetcher import (
     GitHubDocumentFetcher,
     get_azure_github_fetcher,
     get_github_fetcher_for_source,
 )
-from logic.scraping.base_document_fetcher import DocumentFetchResult
+from logic.fetching.base_document_fetcher import DocumentFetchResult
 from tools.github_client import GitHubClient
 
 
@@ -196,7 +196,7 @@ Content here
 class TestFactoryFunctions:
     """Test factory functions for creating fetchers."""
 
-    @patch("logic.scraping.github_fetcher.settings")
+    @patch("logic.fetching.github_fetcher.settings")
     def test_get_azure_github_fetcher(self, mock_settings):
         """Test Azure fetcher factory function."""
         mock_settings.github.repos.azure.owner = "MicrosoftDocs"
@@ -211,7 +211,7 @@ class TestFactoryFunctions:
         assert fetcher.owner == "MicrosoftDocs"
         assert fetcher.repo_name == "azure-docs"
 
-    @patch("logic.scraping.github_fetcher.settings")
+    @patch("logic.fetching.github_fetcher.settings")
     def test_get_github_fetcher_for_source_invalid(self, mock_settings):
         """Test factory function with invalid source."""
         mock_settings.github.repos = Mock(spec=[])

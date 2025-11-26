@@ -98,14 +98,17 @@ def get_database_url() -> str:
     For Azure PostgreSQL, the URL format is:
     postgresql+asyncpg://username:password@server.postgres.database.azure.com:5432/dbname
     """
-    db_user = settings.get("DATABASE_USER", "dbadmin")
-    db_password = settings.get("DATABASE_PASSWORD", "")
-    db_host = settings.get("DATABASE_HOST", "localhost")
-    db_port = settings.get("DATABASE_PORT", "5432")
-    db_name = settings.get("DATABASE_NAME", "doc_assistant")
+    # Try to get from settings.toml structure first
+    db_user = settings.get("database.USER") or settings.get("DATABASE_USER", "admin")
+    db_password = settings.get("database.PASSWORD") or settings.get(
+        "DATABASE_PASSWORD", ""
+    )
+    db_host = settings.get("database.URL") or settings.get("DATABASE_HOST", "localhost")
+    db_port = settings.get("database.PORT") or settings.get("DATABASE_PORT", 5432)
+    db_name = settings.get("database.NAME") or settings.get("DATABASE_NAME", "pac")
 
     # URL encode the password to handle special characters
-    password = quote_plus(db_password)
+    password = quote_plus(db_password) if db_password else ""
 
     url = f"postgresql+asyncpg://{db_user}:{password}@{db_host}:{db_port}/{db_name}"
 

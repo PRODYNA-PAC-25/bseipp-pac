@@ -102,7 +102,7 @@ async def run_ingestion_task(
         stats = await ingest_documents(
             db_session=db,
             source=source,
-            urls=urls,
+            document_ids=urls,
             force_refresh=force_refresh,
             limit=20,  # Limit to 20 docs for demo
         )

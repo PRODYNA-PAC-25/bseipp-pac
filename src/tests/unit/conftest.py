@@ -28,15 +28,21 @@ except ImportError:
         pass
 
 try:
-    from models import Base
+    from data.models.base import Base
 except ImportError:
-    Base = None
+    try:
+        from models import Base
+    except ImportError:
+        Base = None
 
 try:
-    from utils.db_session_manager import get_db_session, sessionmanager
+    from tools.database import get_db_session, sessionmanager
 except ImportError:
-    get_db_session = None
-    sessionmanager = None
+    try:
+        from utils.db_session_manager import get_db_session, sessionmanager
+    except ImportError:
+        get_db_session = None
+        sessionmanager = None
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -46,7 +52,7 @@ def set_test_settings():
         settings.configure(FORCE_ENV_FOR_DYNACONF="testing")
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture()
 def app():
     # Provide the FastAPI app for HTTP tests
     if actual_app is None:
@@ -73,7 +79,8 @@ def run_migrations(connection: AsyncConnection):
     config.set_main_option("script_location", "alembic")
 
     port = f":{settings.database.PORT}" if settings.database.PORT else ""
-    escaped_password = settings.database.PASSWORD.replace("%", "%%")
+    password = getattr(settings.database, "PASSWORD", "")
+    escaped_password = password.replace("%", "%%") if password else ""
     config.set_main_option(
         "sqlalchemy.url",
         f"postgresql+asyncpg://{settings.database.USER}:{escaped_password}@{settings.database.URL}{port}/{settings.database.NAME}",
@@ -109,7 +116,8 @@ async def setup_database():
 async def test_engine():
     """Create a fresh engine for each test to avoid event loop issues"""
     port = f":{settings.database.PORT}" if settings.database.PORT else ""
-    password = quote_plus(settings.database.PASSWORD)
+    db_password = getattr(settings.database, "PASSWORD", "")
+    password = quote_plus(db_password) if db_password else ""
 
     engine = create_async_engine(
         f"postgresql+asyncpg://{settings.database.USER}:{password}@{settings.database.URL}{port}/{settings.database.NAME}",
@@ -152,9 +160,9 @@ async def db_session(transactional_session: AsyncSession):
     yield transactional_session
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture()
 def session_override(app, db_session: AsyncSession):
-    # Override FastAPI dependency
+    # Override FastAPI dependency for API tests
     if app is None or get_db_session is None:
         return
 

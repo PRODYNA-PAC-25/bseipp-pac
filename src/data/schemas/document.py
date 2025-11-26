@@ -7,8 +7,8 @@ from typing import Optional, Dict, Any
 from pydantic import BaseModel, Field
 
 
-class DocumentBase(BaseModel):
-    """Base document schema with common fields."""
+class CreateDocumentSchema(BaseModel):
+    """Schema for creating a new document in the repository."""
 
     url: str = Field(..., description="URL of the document")
     title: str = Field(..., description="Document title")
@@ -17,31 +17,60 @@ class DocumentBase(BaseModel):
     content_type: str = Field(
         default="html", description="Content type (html, markdown, text)"
     )
-    metadata: Optional[Dict[str, Any]] = Field(
-        default=None, description="Additional metadata"
+    content_hash: str = Field(..., description="SHA-256 hash of content")
+
+    # Optional fields
+    git_sha: Optional[str] = Field(
+        default=None, description="Git SHA from GitHub API (for GitHub sources)"
+    )
+    doc_metadata: Optional[Dict[str, Any]] = Field(
+        default=None, description="Additional document metadata", alias="metadata"
+    )
+    status: str = Field(default="pending", description="Processing status")
+    version: int = Field(default=1, description="Document version")
+    last_scraped_at: Optional[datetime] = Field(
+        default=None, description="Last scraped timestamp"
+    )
+    last_processed_at: Optional[datetime] = Field(
+        default=None, description="Last processed timestamp"
     )
 
-
-class DocumentCreate(DocumentBase):
-    """Schema for creating a new document."""
-
-    pass
+    class Config:
+        populate_by_name = True  # Allow both 'metadata' and 'doc_metadata'
 
 
-class DocumentUpdate(BaseModel):
+class UpdateDocumentSchema(BaseModel):
     """Schema for updating an existing document."""
 
+    url: Optional[str] = None
     title: Optional[str] = None
+    source: Optional[str] = None
     content: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
+    content_type: Optional[str] = None
+    content_hash: Optional[str] = None
+    git_sha: Optional[str] = None
+    doc_metadata: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
     status: Optional[str] = None
+    version: Optional[int] = None
+    last_scraped_at: Optional[datetime] = None
+    last_processed_at: Optional[datetime] = None
+
+    class Config:
+        populate_by_name = True  # Allow both 'metadata' and 'doc_metadata'
 
 
-class DocumentResponse(DocumentBase):
+class DocumentResponse(BaseModel):
     """Schema for document API responses."""
 
     id: int
+    url: str
+    title: str
+    source: str
+    content: str
+    content_type: str
     content_hash: str
+    git_sha: Optional[str] = None
+    doc_metadata: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
     version: int
     status: str
     created_at: datetime
@@ -51,6 +80,11 @@ class DocumentResponse(DocumentBase):
 
     class Config:
         from_attributes = True  # Allows creating from ORM models
+        populate_by_name = True
+
+
+# Alias for internal use
+DocumentSchema = DocumentResponse
 
 
 class DocumentList(BaseModel):

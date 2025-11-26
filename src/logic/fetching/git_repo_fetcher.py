@@ -22,7 +22,7 @@ import tempfile
 from pathlib import Path
 from typing import List, Optional
 
-from src.logic.scraping.base_document_fetcher import (
+from src.logic.fetching.base_document_fetcher import (
     BaseDocumentFetcher,
     DocumentFetchResult,
 )

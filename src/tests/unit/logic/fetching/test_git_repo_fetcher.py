@@ -10,12 +10,12 @@ from unittest.mock import Mock, patch
 from pathlib import Path
 import shutil
 
-from logic.scraping.git_repo_fetcher import (
+from logic.fetching.git_repo_fetcher import (
     GitRepoFetcher,
     get_azure_git_fetcher,
     get_git_fetcher_for_source,
 )
-from logic.scraping.base_document_fetcher import DocumentFetchResult
+from logic.fetching.base_document_fetcher import DocumentFetchResult
 
 
 class TestGitRepoFetcher:
@@ -36,7 +36,7 @@ class TestGitRepoFetcher:
         assert fetcher.branch == "main"
         assert fetcher.shallow_clone is True
 
-    @patch("logic.scraping.git_repo_fetcher.subprocess.run")
+    @patch("logic.fetching.git_repo_fetcher.subprocess.run")
     def test_clone_repository_success(self, mock_run):
         """Test successful repository cloning."""
         mock_run.return_value = Mock(returncode=0, stdout="", stderr="")
@@ -66,7 +66,7 @@ class TestGitRepoFetcher:
         if fetcher.repo_path:
             shutil.rmtree(fetcher.repo_path, ignore_errors=True)
 
-    @patch("logic.scraping.git_repo_fetcher.subprocess.run")
+    @patch("logic.fetching.git_repo_fetcher.subprocess.run")
     def test_clone_repository_failure(self, mock_run):
         """Test repository cloning failure."""
         mock_run.return_value = Mock(
@@ -113,7 +113,7 @@ class TestGitRepoFetcher:
         assert len(markdown_files) == 2
         assert all("docs" in str(f) for f in markdown_files)
 
-    @patch("logic.scraping.git_repo_fetcher.subprocess.run")
+    @patch("logic.fetching.git_repo_fetcher.subprocess.run")
     def test_get_git_sha(self, mock_run, temp_repo_with_markdown):
         """Test getting git SHA for a file."""
         mock_run.return_value = Mock(returncode=0, stdout="abc123def456\n", stderr="")
@@ -207,7 +207,7 @@ class TestGitRepoFetcher:
 class TestFactoryFunctions:
     """Test factory functions for creating fetchers."""
 
-    @patch("logic.scraping.git_repo_fetcher.settings")
+    @patch("logic.fetching.git_repo_fetcher.settings")
     def test_get_azure_git_fetcher(self, mock_settings):
         """Test Azure Git fetcher factory function."""
         mock_settings.github.repos.azure.owner = "MicrosoftDocs"
@@ -225,7 +225,7 @@ class TestFactoryFunctions:
         assert "azure-docs" in fetcher.repo_url
         assert fetcher.base_path == "articles"
 
-    @patch("logic.scraping.git_repo_fetcher.settings")
+    @patch("logic.fetching.git_repo_fetcher.settings")
     def test_get_git_fetcher_for_source_invalid(self, mock_settings):
         """Test factory function with invalid source."""
         with pytest.raises(ValueError, match="No Git fetcher configuration found"):

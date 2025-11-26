@@ -8,8 +8,9 @@ from typing import List, Optional
 from sqlalchemy import select, update, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.data.models import Document
-from src.utils.logging import Logger
+from data.models import Document
+from data.schemas.document import CreateDocumentSchema, UpdateDocumentSchema
+from utils.logging import Logger
 
 logger = Logger.get_logger(suffix="document_repository")
 
@@ -31,19 +32,22 @@ class DocumentRepository:
         """
         self.session = session
 
-    async def create(self, document_data: dict) -> Document:
+    async def create(self, document_data: CreateDocumentSchema) -> Document:
         """
         Create a new document.
 
+        Note: This method does not commit the transaction. The caller is responsible
+        for committing or rolling back the transaction.
+
         Args:
-            document_data: Dict with document fields
+            document_data: Document creation schema
 
         Returns:
-            Document: Created document
+            Document: Created document (not yet committed)
         """
-        document = Document(**document_data)
+        document = Document(**document_data.model_dump())
         self.session.add(document)
-        await self.session.commit()
+        await self.session.flush()
         await self.session.refresh(document)
 
         logger.info(f"Created document: {document.id} - {document.title}")
@@ -132,27 +136,38 @@ class DocumentRepository:
         )
         return list(result.scalars().all())
 
-    async def update(self, document_id: int, update_data: dict) -> Optional[Document]:
+    async def update(
+        self, document_id: int, update_data: UpdateDocumentSchema
+    ) -> Optional[Document]:
         """
         Update a document.
 
+        Note: This method does not commit the transaction. The caller is responsible
+        for committing or rolling back the transaction.
+
         Args:
             document_id: Document ID
-            update_data: Dict with fields to update
+            update_data: Document update schema
 
         Returns:
             Optional[Document]: Updated document if found
         """
+        # Only update fields that were explicitly set
+        update_dict = update_data.model_dump(exclude_unset=True)
+
         await self.session.execute(
-            update(Document).where(Document.id == document_id).values(**update_data)
+            update(Document).where(Document.id == document_id).values(**update_dict)
         )
-        await self.session.commit()
+        await self.session.flush()
 
         return await self.get_by_id(document_id)
 
     async def delete(self, document_id: int) -> bool:
         """
         Delete a document.
+
+        Note: This method does not commit the transaction. The caller is responsible
+        for committing or rolling back the transaction.
 
         Args:
             document_id: Document ID
@@ -163,32 +178,33 @@ class DocumentRepository:
         result = await self.session.execute(
             delete(Document).where(Document.id == document_id)
         )
-        await self.session.commit()
+        await self.session.flush()
 
         return result.rowcount > 0
 
-    async def upsert(self, document_data: dict) -> tuple[Document, bool]:
+    async def upsert(
+        self, document_data: CreateDocumentSchema
+    ) -> tuple[Document, bool]:
         """
         Create or update document based on URL.
 
         Args:
-            document_data: Dict with document fields (must include 'url')
+            document_data: Document creation schema (must include 'url')
 
         Returns:
             tuple[Document, bool]: (Document, is_new)
                 - Document: The created or updated document
                 - is_new: True if created, False if updated
         """
-        url = document_data.get("url")
-        if not url:
-            raise ValueError("document_data must include 'url'")
+        url = document_data.url
 
         existing = await self.get_by_url(url)
 
         if existing:
-            # Update existing document
+            # Update existing document - convert create schema to update schema
             logger.info(f"Updating existing document: {existing.id}")
-            updated = await self.update(existing.id, document_data)
+            update_schema = UpdateDocumentSchema(**document_data.model_dump())
+            updated = await self.update(existing.id, update_schema)
             return updated, False
         else:
             # Create new document

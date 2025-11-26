@@ -11,7 +11,7 @@ from pathlib import Path
 from github import GithubException
 
 from src.tools.github_client import GitHubClient
-from src.logic.scraping.base_document_fetcher import (
+from src.logic.fetching.base_document_fetcher import (
     BaseDocumentFetcher,
     DocumentFetchResult,
 )

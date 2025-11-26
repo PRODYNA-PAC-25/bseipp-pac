@@ -14,11 +14,12 @@ from typing import List, Dict, Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.logic.scraping.github_fetcher import get_github_fetcher_for_source
-from src.logic.scraping.git_repo_fetcher import get_git_fetcher_for_source
-from src.logic.scraping.base_document_fetcher import DocumentFetchResult
-from src.data.repositories.document_repository import DocumentRepository
-from src.utils.exceptions import ValidationException
+from logic.fetching.github_fetcher import get_github_fetcher_for_source
+from logic.fetching.git_repo_fetcher import get_git_fetcher_for_source
+from logic.fetching.base_document_fetcher import DocumentFetchResult
+from data.repositories.document_repository import DocumentRepository
+from data.schemas.document import CreateDocumentSchema, UpdateDocumentSchema
+from utils.exceptions import ValidationException
 import logging
 
 logger = logging.getLogger(__name__)
@@ -165,14 +166,13 @@ class DocumentIngestionOrchestrator:
             # New document
             logger.info(f"New document: {url}")
 
-            await self.doc_repo.create(
-                {
-                    **doc_data,
-                    "status": "pending",  # Mark for processing
-                    "version": 1,
-                    "last_scraped_at": datetime.utcnow(),
-                }
+            create_schema = CreateDocumentSchema(
+                **doc_data,
+                status="pending",
+                version=1,
+                last_scraped_at=datetime.utcnow(),
             )
+            await self.doc_repo.create(create_schema)
 
             return "new"
 
@@ -187,27 +187,23 @@ class DocumentIngestionOrchestrator:
             logger.debug(f"Content unchanged: {url}")
 
             # Update last_scraped_at timestamp
-            await self.doc_repo.update(
-                existing_doc.id,
-                {
-                    "last_scraped_at": datetime.utcnow(),
-                },
+            update_schema = UpdateDocumentSchema(
+                last_scraped_at=datetime.utcnow(),
             )
+            await self.doc_repo.update(existing_doc.id, update_schema)
 
             return "unchanged"
 
         # Content changed - update document
         logger.info(f"Content changed: {url}")
 
-        await self.doc_repo.update(
-            existing_doc.id,
-            {
-                **doc_data,
-                "version": existing_doc.version + 1,
-                "status": "pending",  # Mark for re-processing
-                "last_scraped_at": datetime.utcnow(),
-            },
+        update_schema = UpdateDocumentSchema(
+            **doc_data,
+            version=existing_doc.version + 1,
+            status="pending",
+            last_scraped_at=datetime.utcnow(),
         )
+        await self.doc_repo.update(existing_doc.id, update_schema)
 
         return "updated"
 

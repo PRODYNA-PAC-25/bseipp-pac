@@ -9,9 +9,9 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 
-from src.utils.config import settings
-from src.data.models.base import Base
-from src.data.models import (
+from utils.config import settings
+from data.models.base import Base
+from data.models import (
     document,
     chunk,
     query_log,
