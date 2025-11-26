@@ -106,14 +106,14 @@ class DocumentIngestionOrchestrator:
 
     async def _process_documents(
         self,
-        doc_data_list: List[Dict[str, Any]],
+        doc_data_list: List[CreateDocumentSchema],
         force_refresh: bool = False,
     ) -> Dict[str, Any]:
         """
         Process and store fetched documents.
 
         Args:
-            doc_data_list: List of document data dicts
+            doc_data_list: List of CreateDocumentSchema instances
             force_refresh: Force update even if content unchanged
 
         Returns:
@@ -133,58 +133,44 @@ class DocumentIngestionOrchestrator:
                 stats[result] += 1
 
             except Exception as e:
-                logger.error(
-                    f"Failed to process document {doc_data.get('url')}: {str(e)}"
-                )
+                logger.error(f"Failed to process document {doc_data.url}: {str(e)}")
                 stats["failed"] += 1
 
         return stats
 
     async def _process_single_document(
         self,
-        doc_data: Dict[str, Any],
+        doc_data: CreateDocumentSchema,
         force_refresh: bool = False,
     ) -> str:
         """
         Process a single scraped document.
 
         Args:
-            doc_data: Scraped document data
+            doc_data: Document creation schema with scraped data
             force_refresh: Force update even if content unchanged
 
         Returns:
             str: Result status (new, updated, unchanged)
         """
-        url = doc_data["url"]
-        content_hash = doc_data["content_hash"]
-        git_sha = doc_data.get("git_sha")  # May be None for non-GitHub sources
-
         # Check if document exists
-        existing_doc = await self.doc_repo.get_by_url(url)
+        existing_doc = await self.doc_repo.get_by_url(doc_data.url)
 
         if not existing_doc:
             # New document
-            logger.info(f"New document: {url}")
-
-            create_schema = CreateDocumentSchema(
-                **doc_data,
-                status="pending",
-                version=1,
-                last_scraped_at=datetime.utcnow(),
-            )
-            await self.doc_repo.create(create_schema)
-
+            logger.info(f"New document: {doc_data.url}")
+            await self.doc_repo.create(doc_data)
             return "new"
 
         # Document exists - check if content changed
         # Use git_sha for GitHub sources, content_hash for others
-        content_unchanged = (git_sha and existing_doc.git_sha == git_sha) or (
-            existing_doc.content_hash == content_hash
-        )
+        content_unchanged = (
+            doc_data.git_sha and existing_doc.git_sha == doc_data.git_sha
+        ) or (existing_doc.content_hash == doc_data.content_hash)
 
         if content_unchanged and not force_refresh:
             # Content unchanged
-            logger.debug(f"Content unchanged: {url}")
+            logger.debug(f"Content unchanged: {doc_data.url}")
 
             # Update last_scraped_at timestamp
             update_schema = UpdateDocumentSchema(
@@ -195,10 +181,18 @@ class DocumentIngestionOrchestrator:
             return "unchanged"
 
         # Content changed - update document
-        logger.info(f"Content changed: {url}")
+        logger.info(f"Content changed: {doc_data.url}")
 
+        # Convert CreateDocumentSchema fields to UpdateDocumentSchema
         update_schema = UpdateDocumentSchema(
-            **doc_data,
+            url=doc_data.url,
+            title=doc_data.title,
+            source=doc_data.source,
+            content=doc_data.content,
+            content_type=doc_data.content_type,
+            content_hash=doc_data.content_hash,
+            git_sha=doc_data.git_sha,
+            doc_metadata=doc_data.doc_metadata,
             version=existing_doc.version + 1,
             status="pending",
             last_scraped_at=datetime.utcnow(),
@@ -209,29 +203,32 @@ class DocumentIngestionOrchestrator:
 
     def _fetch_result_to_doc_data(
         self, fetch_result: DocumentFetchResult
-    ) -> Dict[str, Any]:
+    ) -> CreateDocumentSchema:
         """
-        Convert a DocumentFetchResult to document data dict.
+        Convert a DocumentFetchResult to CreateDocumentSchema.
 
         Args:
             fetch_result: Result from document fetcher
 
         Returns:
-            Dict suitable for database storage
+            CreateDocumentSchema ready for database storage
         """
         # Compute content hash
         content_hash = hashlib.sha256(fetch_result.content.encode()).hexdigest()
 
-        return {
-            "url": fetch_result.url,
-            "title": fetch_result.title,
-            "source": fetch_result.metadata.get("source", "unknown"),
-            "content": fetch_result.content,
-            "content_type": fetch_result.content_type,
-            "content_hash": content_hash,
-            "git_sha": fetch_result.git_sha,
-            "doc_metadata": fetch_result.metadata,
-        }
+        return CreateDocumentSchema(
+            url=fetch_result.url,
+            title=fetch_result.title,
+            source=fetch_result.metadata.get("source", "unknown"),
+            content=fetch_result.content,
+            content_type=fetch_result.content_type,
+            content_hash=content_hash,
+            git_sha=fetch_result.git_sha,
+            doc_metadata=fetch_result.metadata,
+            status="pending",
+            version=1,
+            last_scraped_at=datetime.utcnow(),
+        )
 
     def _get_fetcher(self, source: str, use_bulk_clone: bool = False):
         """
