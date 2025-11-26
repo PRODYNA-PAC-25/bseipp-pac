@@ -1,0 +1,227 @@
+"""
+Document repository for database operations.
+
+Handles CRUD operations for documents using the repository pattern.
+"""
+
+from typing import List, Optional
+from sqlalchemy import select, update, delete
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.data.models import Document
+from src.utils.logging import Logger
+
+logger = Logger.get_logger(suffix="document_repository")
+
+
+class DocumentRepository:
+    """
+    Repository for document database operations.
+
+    Encapsulates all database queries for documents, providing a clean
+    interface for the application layer.
+    """
+
+    def __init__(self, session: AsyncSession):
+        """
+        Initialize repository with database session.
+
+        Args:
+            session: Async SQLAlchemy session
+        """
+        self.session = session
+
+    async def create(self, document_data: dict) -> Document:
+        """
+        Create a new document.
+
+        Args:
+            document_data: Dict with document fields
+
+        Returns:
+            Document: Created document
+        """
+        document = Document(**document_data)
+        self.session.add(document)
+        await self.session.commit()
+        await self.session.refresh(document)
+
+        logger.info(f"Created document: {document.id} - {document.title}")
+        return document
+
+    async def get_by_id(self, document_id: int) -> Optional[Document]:
+        """
+        Get document by ID.
+
+        Args:
+            document_id: Document ID
+
+        Returns:
+            Optional[Document]: Document if found, None otherwise
+        """
+        result = await self.session.execute(
+            select(Document).where(Document.id == document_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_by_url(self, url: str) -> Optional[Document]:
+        """
+        Get document by URL.
+
+        Args:
+            url: Document URL
+
+        Returns:
+            Optional[Document]: Document if found, None otherwise
+        """
+        result = await self.session.execute(select(Document).where(Document.url == url))
+        return result.scalar_one_or_none()
+
+    async def get_by_content_hash(self, content_hash: str) -> Optional[Document]:
+        """
+        Get document by content hash.
+
+        Useful for detecting if content has changed.
+
+        Args:
+            content_hash: SHA-256 hash of content
+
+        Returns:
+            Optional[Document]: Document if found, None otherwise
+        """
+        result = await self.session.execute(
+            select(Document).where(Document.content_hash == content_hash)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_by_source(
+        self, source: str, limit: int = 100, offset: int = 0
+    ) -> List[Document]:
+        """
+        Get documents by source.
+
+        Args:
+            source: Source name (azure, aws, gcp, etc.)
+            limit: Maximum number of results
+            offset: Offset for pagination
+
+        Returns:
+            List[Document]: List of documents
+        """
+        result = await self.session.execute(
+            select(Document)
+            .where(Document.source == source)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def get_all(self, limit: int = 100, offset: int = 0) -> List[Document]:
+        """
+        Get all documents with pagination.
+
+        Args:
+            limit: Maximum number of results
+            offset: Offset for pagination
+
+        Returns:
+            List[Document]: List of documents
+        """
+        result = await self.session.execute(
+            select(Document).limit(limit).offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def update(self, document_id: int, update_data: dict) -> Optional[Document]:
+        """
+        Update a document.
+
+        Args:
+            document_id: Document ID
+            update_data: Dict with fields to update
+
+        Returns:
+            Optional[Document]: Updated document if found
+        """
+        await self.session.execute(
+            update(Document).where(Document.id == document_id).values(**update_data)
+        )
+        await self.session.commit()
+
+        return await self.get_by_id(document_id)
+
+    async def delete(self, document_id: int) -> bool:
+        """
+        Delete a document.
+
+        Args:
+            document_id: Document ID
+
+        Returns:
+            bool: True if deleted, False if not found
+        """
+        result = await self.session.execute(
+            delete(Document).where(Document.id == document_id)
+        )
+        await self.session.commit()
+
+        return result.rowcount > 0
+
+    async def upsert(self, document_data: dict) -> tuple[Document, bool]:
+        """
+        Create or update document based on URL.
+
+        Args:
+            document_data: Dict with document fields (must include 'url')
+
+        Returns:
+            tuple[Document, bool]: (Document, is_new)
+                - Document: The created or updated document
+                - is_new: True if created, False if updated
+        """
+        url = document_data.get("url")
+        if not url:
+            raise ValueError("document_data must include 'url'")
+
+        existing = await self.get_by_url(url)
+
+        if existing:
+            # Update existing document
+            logger.info(f"Updating existing document: {existing.id}")
+            updated = await self.update(existing.id, document_data)
+            return updated, False
+        else:
+            # Create new document
+            logger.info(f"Creating new document from URL: {url}")
+            created = await self.create(document_data)
+            return created, True
+
+    async def count_by_source(self, source: str) -> int:
+        """
+        Count documents by source.
+
+        Args:
+            source: Source name
+
+        Returns:
+            int: Count of documents
+        """
+        result = await self.session.execute(
+            select(Document).where(Document.source == source)
+        )
+        return len(list(result.scalars().all()))
+
+    async def get_pending_processing(self, limit: int = 10) -> List[Document]:
+        """
+        Get documents pending processing.
+
+        Args:
+            limit: Maximum number to return
+
+        Returns:
+            List[Document]: Documents with status='pending'
+        """
+        result = await self.session.execute(
+            select(Document).where(Document.status == "pending").limit(limit)
+        )
+        return list(result.scalars().all())

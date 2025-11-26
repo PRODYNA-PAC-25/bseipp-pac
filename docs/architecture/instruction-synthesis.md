@@ -1,7 +1,7 @@
 
 ---
 
-### `docs/architecture/instruction-synthesis.md`  
+### `docs/architecture/instruction-synthesis.md`
 ```markdown
 # Instruction Synthesis
 

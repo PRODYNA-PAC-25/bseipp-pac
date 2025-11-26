@@ -1,0 +1,61 @@
+# Production Dependencies
+# Core Python packages for the Document Assistant application
+
+# Web Framework
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# Database
+sqlalchemy==2.0.23
+asyncpg==0.29.0  # PostgreSQL async driver
+alembic==1.12.1  # Database migrations
+psycopg2-binary==2.9.9  # PostgreSQL adapter
+
+# Azure SDKs
+azure-identity==1.15.0
+azure-keyvault-secrets==4.7.0
+azure-storage-blob==12.19.0
+azure-search-documents==11.4.0
+
+# OpenAI
+openai==1.3.7  # Azure OpenAI SDK
+
+# Data Processing
+pandas==2.1.3
+numpy==1.26.2
+
+# Web Scraping
+beautifulsoup4==4.12.2
+lxml==4.9.3
+requests==2.31.0
+httpx==0.25.2
+
+# GitHub API
+PyGithub==2.1.1
+
+# NLP & ML
+sentence-transformers==2.2.2  # For semantic chunking & reranking
+transformers==4.35.2
+torch==2.1.1
+
+# Utilities
+python-dotenv==1.0.0
+dynaconf==3.2.4  # Configuration management
+pyyaml==6.0.1
+python-multipart==0.0.6
+aiofiles==23.2.1
+
+# Monitoring & Logging
+opencensus-ext-azure==1.1.13  # Application Insights
+python-json-logger==2.0.7
+
+# Security
+cryptography==41.0.7
+
+# API Documentation
+scalar-fastapi==0.0.4  # API documentation UI
+
+# Date/Time
+python-dateutil==2.8.2

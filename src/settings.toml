@@ -1,0 +1,62 @@
+# Default environment
+[default]
+BASE_ENV = "dev"
+REGION = ""
+AWS_ACCOUNT_ID = ""
+
+[default.database]
+URL = "localhost"
+NAME = "sre"
+PORT = 5432
+USER = "brianseipp"
+
+[default.log]
+level = "INFO"
+save = false
+save_path = "./log"
+
+[default.s3]
+BUCKET = ""
+REGION = ""
+
+[default.docs]
+USER = "admin"
+
+[default.aws]
+AWS_DEFAULT_REGION="us-east-1"
+AWS_S3_BUCKET="sre-raw-data"
+
+[default.langfuse]
+HOST_URL="https://cloud.langfuse.com"
+PROMPT_LABEL="production"
+ENVIRONMENT="default"
+
+[default.langfuse.prompts]
+LEASE_INGESTION_PROMPT = "lease/ingestion"
+LEASE_TENANT_MATCH_PROMPT = "lease/tenant_match"
+LEASE_SPACE_EXTRACTION_PROMPT = "lease/space_extraction"
+
+[default.bedrock]
+REGION="us-east-1"
+MODEL="us.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+[default.github]
+# Rate limiting configuration for GitHub API
+# With authentication: 5000 requests/hour
+# Delay between requests in seconds
+rate_limit_delay = 0.5
+
+# Git clone configuration for bulk ingestion
+# Temporary directory for cloning repositories (uses system temp if not specified)
+temp_clone_dir = "/tmp/pac_clones"
+# Use shallow clones (--depth 1) for faster downloads
+shallow_clone = true
+# Default branch to clone
+default_branch = "main"
+
+# Azure documentation repository configuration
+[default.github.repos.azure]
+owner = "MicrosoftDocs"
+name = "azure-docs"
+base_path = "articles"
+branch = "main"

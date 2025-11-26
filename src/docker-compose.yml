@@ -1,0 +1,55 @@
+# Docker Compose for Local Development
+# This sets up a local PostgreSQL database for development
+# In production, you'll use Azure Database for PostgreSQL
+
+version: '3.8'
+
+services:
+  # PostgreSQL with pgvector extension
+  postgres:
+    image: ankane/pgvector:latest  # PostgreSQL with pgvector pre-installed
+    container_name: docassist-postgres
+    environment:
+      POSTGRES_DB: docassist_db
+      POSTGRES_USER: dbadmin
+      POSTGRES_PASSWORD: devpassword123  # Change in production!
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql  # Optional init script
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbadmin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Application (optional - for containerized development)
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.dev
+    container_name: docassist-api
+    command: uvicorn src.services.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app  # Mount source code for hot reload
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://dbadmin:devpassword123@postgres:5432/docassist_db
+      - ENVIRONMENT=development
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # For Azure services, you'll still use actual Azure endpoints
+    # Only the database is local in this setup
+
+volumes:
+  postgres_data:
+    driver: local
+
+# Usage:
+# Start services: docker-compose up -d
+# Stop services: docker-compose down
+# View logs: docker-compose logs -f
+# Rebuild: docker-compose up -d --build

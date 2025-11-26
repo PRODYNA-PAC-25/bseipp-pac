@@ -1,0 +1,323 @@
+"""
+Document ingestion orchestrator.
+
+Coordinates the entire ingestion workflow:
+1. Fetch documents from external sources (GitHub API or Git clone)
+2. Check for changes (versioning)
+3. Store in database
+4. Queue for processing
+"""
+
+import hashlib
+from datetime import datetime
+from typing import List, Dict, Any, Optional
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.logic.scraping.github_fetcher import get_github_fetcher_for_source
+from src.logic.scraping.git_repo_fetcher import get_git_fetcher_for_source
+from src.logic.scraping.base_document_fetcher import DocumentFetchResult
+from src.data.repositories.document_repository import DocumentRepository
+from src.utils.exceptions import ValidationException
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class DocumentIngestionOrchestrator:
+    """
+    Orchestrates the document ingestion workflow.
+
+    Responsibilities:
+    - Coordinate fetching from multiple sources (GitHub API)
+    - Detect document changes (versioning)
+    - Store documents in database
+    - Update document status
+    """
+
+    def __init__(self, db_session: AsyncSession):
+        """
+        Initialize ingestion orchestrator.
+
+        Args:
+            db_session: Database session for repository operations
+        """
+        self.db_session = db_session
+        self.doc_repo = DocumentRepository(db_session)
+
+    async def ingest_from_source(
+        self,
+        source: str,
+        document_ids: Optional[List[str]] = None,
+        force_refresh: bool = False,
+        limit: Optional[int] = None,
+        use_bulk_clone: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Ingest documents from a specific source.
+
+        Args:
+            source: Source name (azure, aws, etc.)
+            document_ids: Specific document IDs/paths to ingest (optional, if None fetches all)
+            force_refresh: Force re-ingestion even if content hasn't changed
+            limit: Maximum number of documents to ingest (for testing)
+            use_bulk_clone: If True, uses git clone for bulk ingestion (faster for initial load).
+                          If False, uses GitHub API (better for incremental updates)
+
+        Returns:
+            Dict: Ingestion statistics
+        """
+        logger.info(f"Starting ingestion from source: {source}")
+
+        # Get fetcher for source
+        fetcher = self._get_fetcher(source, use_bulk_clone)
+        if not fetcher:
+            raise ValidationException(f"No fetcher configured for source: {source}")
+
+        fetcher_type = "Git clone" if use_bulk_clone else "GitHub API"
+        logger.info(f"Using {fetcher_type} fetcher for {source}")
+
+        if document_ids:
+            # Fetch specific documents by path/ID
+            logger.info(f"Fetching {len(document_ids)} specific documents")
+            fetch_results = []
+            for doc_id in document_ids:
+                try:
+                    result = fetcher.fetch_single_document(doc_id)
+                    fetch_results.append(result)
+                except Exception as e:
+                    logger.error(f"Failed to fetch {doc_id}: {str(e)}")
+        else:
+            # Fetch all documents
+            logger.info("Fetching all documents from repository")
+            fetch_results = fetcher.fetch_documents(limit=limit)
+
+        # Convert fetch results to document data
+        doc_data_list = [
+            self._fetch_result_to_doc_data(r) for r in fetch_results if r.success
+        ]
+
+        # Process and store documents
+        stats = await self._process_documents(doc_data_list, force_refresh)
+
+        logger.info(f"Ingestion complete. Stats: {stats}")
+        return stats
+
+    async def _process_documents(
+        self,
+        doc_data_list: List[Dict[str, Any]],
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Process and store fetched documents.
+
+        Args:
+            doc_data_list: List of document data dicts
+            force_refresh: Force update even if content unchanged
+
+        Returns:
+            Dict: Statistics (new, updated, unchanged, failed)
+        """
+        stats = {
+            "total": len(doc_data_list),
+            "new": 0,
+            "updated": 0,
+            "unchanged": 0,
+            "failed": 0,
+        }
+
+        for doc_data in doc_data_list:
+            try:
+                result = await self._process_single_document(doc_data, force_refresh)
+                stats[result] += 1
+
+            except Exception as e:
+                logger.error(
+                    f"Failed to process document {doc_data.get('url')}: {str(e)}"
+                )
+                stats["failed"] += 1
+
+        return stats
+
+    async def _process_single_document(
+        self,
+        doc_data: Dict[str, Any],
+        force_refresh: bool = False,
+    ) -> str:
+        """
+        Process a single scraped document.
+
+        Args:
+            doc_data: Scraped document data
+            force_refresh: Force update even if content unchanged
+
+        Returns:
+            str: Result status (new, updated, unchanged)
+        """
+        url = doc_data["url"]
+        content_hash = doc_data["content_hash"]
+        git_sha = doc_data.get("git_sha")  # May be None for non-GitHub sources
+
+        # Check if document exists
+        existing_doc = await self.doc_repo.get_by_url(url)
+
+        if not existing_doc:
+            # New document
+            logger.info(f"New document: {url}")
+
+            await self.doc_repo.create(
+                {
+                    **doc_data,
+                    "status": "pending",  # Mark for processing
+                    "version": 1,
+                    "last_scraped_at": datetime.utcnow(),
+                }
+            )
+
+            return "new"
+
+        # Document exists - check if content changed
+        # Use git_sha for GitHub sources, content_hash for others
+        content_unchanged = (git_sha and existing_doc.git_sha == git_sha) or (
+            existing_doc.content_hash == content_hash
+        )
+
+        if content_unchanged and not force_refresh:
+            # Content unchanged
+            logger.debug(f"Content unchanged: {url}")
+
+            # Update last_scraped_at timestamp
+            await self.doc_repo.update(
+                existing_doc.id,
+                {
+                    "last_scraped_at": datetime.utcnow(),
+                },
+            )
+
+            return "unchanged"
+
+        # Content changed - update document
+        logger.info(f"Content changed: {url}")
+
+        await self.doc_repo.update(
+            existing_doc.id,
+            {
+                **doc_data,
+                "version": existing_doc.version + 1,
+                "status": "pending",  # Mark for re-processing
+                "last_scraped_at": datetime.utcnow(),
+            },
+        )
+
+        return "updated"
+
+    def _fetch_result_to_doc_data(
+        self, fetch_result: DocumentFetchResult
+    ) -> Dict[str, Any]:
+        """
+        Convert a DocumentFetchResult to document data dict.
+
+        Args:
+            fetch_result: Result from document fetcher
+
+        Returns:
+            Dict suitable for database storage
+        """
+        # Compute content hash
+        content_hash = hashlib.sha256(fetch_result.content.encode()).hexdigest()
+
+        return {
+            "url": fetch_result.url,
+            "title": fetch_result.title,
+            "source": fetch_result.metadata.get("source", "unknown"),
+            "content": fetch_result.content,
+            "content_type": fetch_result.content_type,
+            "content_hash": content_hash,
+            "git_sha": fetch_result.git_sha,
+            "doc_metadata": fetch_result.metadata,
+        }
+
+    def _get_fetcher(self, source: str, use_bulk_clone: bool = False):
+        """
+        Get fetcher instance for source.
+
+        Args:
+            source: Source name
+            use_bulk_clone: If True, returns Git clone fetcher. If False, returns API fetcher.
+
+        Returns:
+            Fetcher instance or None if not configured
+        """
+        try:
+            if use_bulk_clone:
+                # Use Git clone for bulk ingestion (faster)
+                fetcher = get_git_fetcher_for_source(source)
+                logger.info(f"Retrieved Git clone fetcher for {source}")
+            else:
+                # Use GitHub API for incremental updates
+                fetcher = get_github_fetcher_for_source(source)
+                logger.info(f"Retrieved GitHub API fetcher for {source}")
+
+            return fetcher
+        except (ValueError, AttributeError) as e:
+            # No configuration for this source
+            logger.error(f"No fetcher available for {source}: {e}")
+            return None
+
+    async def get_ingestion_stats(self) -> Dict[str, Any]:
+        """
+        Get ingestion statistics.
+
+        Returns:
+            Dict: Statistics by source
+        """
+        stats = {}
+
+        for source in ["azure", "aws", "gcp"]:
+            count = await self.doc_repo.count_by_source(source)
+            stats[source] = count
+
+        return stats
+
+
+async def ingest_documents(
+    db_session: AsyncSession,
+    source: str,
+    document_ids: Optional[List[str]] = None,
+    force_refresh: bool = False,
+    limit: Optional[int] = None,
+    use_bulk_clone: bool = False,
+) -> Dict[str, Any]:
+    """
+    Convenience function to ingest documents from GitHub.
+
+    Args:
+        db_session: Database session
+        source: Source to ingest from (e.g., "azure", "aws")
+        document_ids: Specific document IDs/paths (optional)
+        force_refresh: Force re-ingestion
+        limit: Max documents to ingest
+        use_bulk_clone: If True, uses git clone for bulk ingestion (faster).
+                       If False, uses GitHub API (better for incremental updates)
+
+    Returns:
+        Dict: Ingestion statistics
+
+    Examples:
+        # Initial bulk ingestion (fast)
+        await ingest_documents(db, "azure", use_bulk_clone=True)
+
+        # Incremental update (API-based)
+        await ingest_documents(db, "azure", use_bulk_clone=False)
+
+        # Fetch specific documents
+        await ingest_documents(db, "azure", document_ids=["articles/vm.md"])
+    """
+    orchestrator = DocumentIngestionOrchestrator(db_session)
+    return await orchestrator.ingest_from_source(
+        source=source,
+        document_ids=document_ids,
+        force_refresh=force_refresh,
+        limit=limit,
+        use_bulk_clone=use_bulk_clone,
+    )

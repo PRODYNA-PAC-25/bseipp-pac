@@ -1,0 +1,60 @@
+# Terraform Variables Configuration
+# Copy this file to terraform.tfvars and fill in your values
+#
+# DO NOT commit terraform.tfvars to Git! It contains secrets.
+
+# Project Configuration
+project_name = "docassist"    # Change this to something unique
+location     = "eastus"        # Azure region (eastus, westus2, westeurope, etc.)
+environment  = "dev"           # dev, staging, or prod
+
+# Database Credentials
+# IMPORTANT: Choose strong passwords!
+# Requirements: Min 8 characters, include uppercase, lowercase, and number
+db_admin_username = "dbadmin"
+db_admin_password = "ChangeMe123!"  # ⚠️ CHANGE THIS!
+
+# Resource Sizing (Development Defaults)
+# You can customize these based on your needs
+
+# PostgreSQL Configuration
+postgres_sku        = "B_Standard_B1ms"  # Basic tier (~$25/month)
+postgres_storage_mb = 32768               # 32GB storage
+
+# Azure AI Search Configuration
+ai_search_sku = "basic"  # basic tier (~$75/month)
+
+# Storage Configuration
+storage_account_tier     = "Standard"  # Standard or Premium
+storage_replication_type = "LRS"       # LRS (cheapest) or GRS (geo-redundant)
+
+# Optional: Additional tags
+additional_tags = {
+  CostCenter = "Engineering"
+  Owner      = "YourName"
+}
+
+# Azure OpenAI Model Deployments
+# Default configuration is good for most use cases
+# Uncomment and modify if you want different models or capacities
+
+# openai_deployments = {
+#   "gpt-4" = {
+#     model_name    = "gpt-4"
+#     model_version = "0613"
+#     scale_type    = "Standard"
+#     capacity      = 10
+#   }
+#   "gpt-35-turbo" = {
+#     model_name    = "gpt-35-turbo"
+#     model_version = "0613"
+#     scale_type    = "Standard"
+#     capacity      = 30
+#   }
+#   "text-embedding-ada-002" = {
+#     model_name    = "text-embedding-ada-002"
+#     model_version = "2"
+#     scale_type    = "Standard"
+#     capacity      = 120
+#   }
+# }
