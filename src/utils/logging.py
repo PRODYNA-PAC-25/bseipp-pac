@@ -4,7 +4,7 @@ from datetime import datetime
 from logging.handlers import TimedRotatingFileHandler
 from typing import Optional
 
-from src.utils.config import settings
+from utils.config import settings
 
 
 class Logger:

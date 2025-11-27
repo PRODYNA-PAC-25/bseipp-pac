@@ -76,13 +76,16 @@ class TestDocumentChunkingOrchestrator:
         orchestrator = DocumentChunkingOrchestrator(db_session)
 
         result = await orchestrator.process_document(
-            document_id=sample_document.id, generate_embeddings=False
+            document_id=sample_document.id,
+            generate_embeddings=False,
+            index_in_search=False,
         )
 
         assert result["document_id"] == sample_document.id
         assert result["chunks_created"] > 0
         assert result["total_tokens"] > 0
         assert result["embeddings_generated"] is False
+        assert result["indexed_in_search"] is False
         assert result["status"] == "processed"
 
         # Verify document status updated
@@ -112,10 +115,13 @@ class TestDocumentChunkingOrchestrator:
             mock_client_class.return_value = mock_client
 
             result = await orchestrator.process_document(
-                document_id=sample_document.id, generate_embeddings=True
+                document_id=sample_document.id,
+                generate_embeddings=True,
+                index_in_search=False,
             )
 
             assert result["embeddings_generated"] is True
+            assert result["indexed_in_search"] is False
 
             # Verify chunks have embeddings
             chunk_repo = ChunkRepository(db_session)
@@ -156,7 +162,9 @@ class TestDocumentChunkingOrchestrator:
 
         # First processing
         await orchestrator.process_document(
-            document_id=sample_document.id, generate_embeddings=False
+            document_id=sample_document.id,
+            generate_embeddings=False,
+            index_in_search=False,
         )
         await db_session.commit()
 
@@ -169,7 +177,9 @@ class TestDocumentChunkingOrchestrator:
 
         # Second processing (should delete old chunks and create new ones)
         result2 = await orchestrator.process_document(
-            document_id=sample_document.id, generate_embeddings=False
+            document_id=sample_document.id,
+            generate_embeddings=False,
+            index_in_search=False,
         )
         await db_session.commit()
 
@@ -190,7 +200,9 @@ class TestDocumentChunkingOrchestrator:
         ):
             with pytest.raises(Exception, match="Chunking error"):
                 await orchestrator.process_document(
-                    document_id=sample_document.id, generate_embeddings=False
+                    document_id=sample_document.id,
+                    generate_embeddings=False,
+                    index_in_search=False,
                 )
 
         # Document should be marked as failed
@@ -211,12 +223,15 @@ class TestDocumentChunkingOrchestrator:
             side_effect=Exception("API error"),
         ):
             result = await orchestrator.process_document(
-                document_id=sample_document.id, generate_embeddings=True
+                document_id=sample_document.id,
+                generate_embeddings=True,
+                index_in_search=False,
             )
 
             # Processing should complete despite embedding failure
             assert result["status"] == "processed"
             assert result["embeddings_generated"] is False
+            assert result["indexed_in_search"] is False
             assert result["chunks_created"] > 0
 
     @pytest.mark.asyncio
@@ -225,7 +240,9 @@ class TestDocumentChunkingOrchestrator:
         orchestrator = DocumentChunkingOrchestrator(db_session)
 
         await orchestrator.process_document(
-            document_id=sample_document.id, generate_embeddings=False
+            document_id=sample_document.id,
+            generate_embeddings=False,
+            index_in_search=False,
         )
 
         # Get chunks
@@ -244,7 +261,9 @@ class TestDocumentChunkingOrchestrator:
         orchestrator = DocumentChunkingOrchestrator(db_session)
 
         result = await orchestrator.process_document(
-            document_id=sample_document.id, generate_embeddings=False
+            document_id=sample_document.id,
+            generate_embeddings=False,
+            index_in_search=False,
         )
 
         # Get chunks
@@ -290,7 +309,10 @@ class TestConvenienceFunctions:
 
         # Process pending documents
         stats = await process_pending_documents(
-            db_session=db_session, limit=100, generate_embeddings=False
+            db_session=db_session,
+            limit=100,
+            generate_embeddings=False,
+            index_in_search=False,
         )
 
         # Should process at least our 3 documents
@@ -298,6 +320,7 @@ class TestConvenienceFunctions:
         assert stats["failed"] == 0
         assert stats["total_chunks"] > 0
         assert stats["total_tokens"] > 0
+        assert stats["total_indexed"] == 0  # No indexing requested
 
     @pytest.mark.asyncio
     async def test_process_pending_documents_with_limit(self, db_session):
@@ -333,7 +356,10 @@ class TestConvenienceFunctions:
 
         # Process only 2 documents
         stats = await process_pending_documents(
-            db_session=db_session, limit=2, generate_embeddings=False
+            db_session=db_session,
+            limit=2,
+            generate_embeddings=False,
+            index_in_search=False,
         )
 
         assert stats["processed"] == 2
@@ -352,11 +378,13 @@ class TestConvenienceFunctions:
             db_session=db_session,
             document_id=sample_document.id,
             generate_embeddings=False,
+            index_in_search=False,
         )
 
         assert result["document_id"] == sample_document.id
         assert result["status"] == "processed"
         assert result["chunks_created"] > 0
+        assert result["indexed_in_search"] is False
 
     @pytest.mark.asyncio
     async def test_process_pending_documents_with_failures(self, db_session):
@@ -397,12 +425,16 @@ class TestConvenienceFunctions:
                     "chunks_created": 3,
                     "total_tokens": 100,
                     "embeddings_generated": False,
+                    "indexed_in_search": False,
                     "status": "processed",
                 },
             ]
 
             stats = await process_pending_documents(
-                db_session=db_session, limit=2, generate_embeddings=False
+                db_session=db_session,
+                limit=2,
+                generate_embeddings=False,
+                index_in_search=False,
             )
 
             # One should succeed, one should fail

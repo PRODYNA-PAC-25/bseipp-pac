@@ -51,6 +51,13 @@ name = "azure-docs"
 base_path = "articles"
 branch = "main"
 
+# Azure AI Search configuration for vector search
+[default.azure_search]
+endpoint = "https://your-search-service.search.windows.net"
+index_name = "pac-chunks"
+api_version = "2024-07-01"
+# AZURE_SEARCH_KEY should be set via environment variable or .secrets.toml
+
 # Testing environment (overrides default settings)
 [testing]
 BASE_ENV = "testing"

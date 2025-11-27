@@ -10,9 +10,9 @@ from typing import List, Optional, Dict
 from openai import AzureOpenAI
 from openai.types.chat import ChatCompletion
 
-from src.utils.config import settings
-from src.utils.logging import Logger
-from src.utils.exceptions import LLMException, EmbeddingException
+from utils.config import settings
+from utils.logging import Logger
+from utils.exceptions import LLMException, EmbeddingException
 
 logger = Logger.get_logger(suffix="azure_openai")
 

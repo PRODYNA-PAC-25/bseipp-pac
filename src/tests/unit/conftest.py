@@ -100,16 +100,18 @@ def run_migrations(connection: AsyncConnection):
             context.run_migrations()
 
 
-@pytest_asyncio.fixture(scope="session")
-async def setup_database():
-    # Run migrations once for the test session
-    if sessionmanager is None:
-        pytest.skip("Database session manager not available")
-    async with sessionmanager.connect() as conn:
+@pytest_asyncio.fixture(scope="function")
+async def setup_database(test_engine):
+    # Run migrations using the test-specific engine instead of sessionmanager
+    if Base is None or settings is None:
+        pytest.skip("Database models not available")
+
+    async with test_engine.connect() as conn:
         await conn.run_sync(run_migrations)
+        await conn.commit()
+
     yield
-    # Teardown: dispose engine
-    await sessionmanager.close()
+    # Engine cleanup happens automatically via test_engine fixture
 
 
 @pytest_asyncio.fixture(scope="function")

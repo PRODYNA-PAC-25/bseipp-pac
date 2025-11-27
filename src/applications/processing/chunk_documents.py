@@ -48,14 +48,18 @@ class DocumentChunkingOrchestrator:
         self.markdown_chunker = MarkdownChunker(target_tokens=750, overlap_tokens=125)
 
     async def process_document(
-        self, document_id: int, generate_embeddings: bool = True
+        self,
+        document_id: int,
+        generate_embeddings: bool = True,
+        index_in_search: bool = True,
     ) -> Dict[str, Any]:
         """
-        Chunk a document and optionally generate embeddings.
+        Chunk a document and optionally generate embeddings and index in search.
 
         Args:
             document_id: ID of document to process
             generate_embeddings: Whether to generate embeddings for chunks
+            index_in_search: Whether to index chunks in Azure AI Search (requires embeddings)
 
         Returns:
             Dict with processing stats:
@@ -64,6 +68,7 @@ class DocumentChunkingOrchestrator:
                 'chunks_created': int,
                 'total_tokens': int,
                 'embeddings_generated': bool,
+                'indexed_in_search': bool,
                 'status': str
             }
 
@@ -140,6 +145,37 @@ class DocumentChunkingOrchestrator:
                     logger.error(f"Failed to generate embeddings: {e}")
                     # Continue processing, embeddings can be generated later
 
+            # Index in Azure AI Search if requested
+            indexed_in_search = False
+            if index_in_search and embeddings_generated and created_chunks:
+                try:
+                    from applications.indexing.index_chunks import (
+                        ChunkIndexingOrchestrator,
+                    )
+
+                    indexing_orchestrator = ChunkIndexingOrchestrator(self.db_session)
+                    chunk_ids = [chunk.id for chunk in created_chunks]
+
+                    # Index without regenerating embeddings (already done)
+                    index_result = await indexing_orchestrator.index_chunks_by_ids(
+                        chunk_ids=chunk_ids,
+                        generate_embeddings=False,
+                        batch_size=100,
+                    )
+
+                    indexed_in_search = True
+                    logger.info(
+                        f"Indexed {index_result['uploaded']}/{len(created_chunks)} "
+                        f"chunks in Azure AI Search"
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to index chunks in search: {e}")
+                    # Continue processing, indexing can be done later
+            elif index_in_search and not embeddings_generated:
+                logger.warning(
+                    "Skipping search indexing because embeddings were not generated"
+                )
+
             # Update document status to processed
             await self.doc_repo.update(
                 document_id, UpdateDocumentSchema(status="processed")
@@ -153,6 +189,7 @@ class DocumentChunkingOrchestrator:
                 "chunks_created": len(created_chunks),
                 "total_tokens": total_tokens,
                 "embeddings_generated": embeddings_generated,
+                "indexed_in_search": indexed_in_search,
                 "status": "processed",
             }
 
@@ -250,9 +287,10 @@ async def process_pending_documents(
     db_session: AsyncSession,
     limit: int = 10,
     generate_embeddings: bool = True,
+    index_in_search: bool = True,
 ) -> Dict[str, Any]:
     """
-    Process pending documents (chunk + optionally embed).
+    Process pending documents (chunk + optionally embed + index).
 
     Convenience function that can be called from:
     - API endpoint
@@ -263,6 +301,7 @@ async def process_pending_documents(
         db_session: Database session
         limit: Maximum number of documents to process
         generate_embeddings: Whether to generate embeddings
+        index_in_search: Whether to index in Azure AI Search
 
     Returns:
         Dict with processing statistics:
@@ -270,7 +309,8 @@ async def process_pending_documents(
             'processed': int,
             'failed': int,
             'total_chunks': int,
-            'total_tokens': int
+            'total_tokens': int,
+            'total_indexed': int
         }
     """
     orchestrator = DocumentChunkingOrchestrator(db_session)
@@ -287,6 +327,7 @@ async def process_pending_documents(
         "failed": 0,
         "total_chunks": 0,
         "total_tokens": 0,
+        "total_indexed": 0,
     }
 
     logger.info(f"Processing {len(doc_ids)} pending documents")
@@ -294,13 +335,17 @@ async def process_pending_documents(
     for doc_id in doc_ids:
         try:
             result = await orchestrator.process_document(
-                document_id=doc_id, generate_embeddings=generate_embeddings
+                document_id=doc_id,
+                generate_embeddings=generate_embeddings,
+                index_in_search=index_in_search,
             )
             await db_session.commit()  # Commit each document separately
 
             stats["processed"] += 1
             stats["total_chunks"] += result["chunks_created"]
             stats["total_tokens"] += result["total_tokens"]
+            if result.get("indexed_in_search", False):
+                stats["total_indexed"] += result["chunks_created"]
 
         except Exception as e:
             await db_session.rollback()
@@ -309,7 +354,8 @@ async def process_pending_documents(
 
     logger.info(
         f"Processing complete: {stats['processed']} processed, "
-        f"{stats['failed']} failed, {stats['total_chunks']} chunks created"
+        f"{stats['failed']} failed, {stats['total_chunks']} chunks created, "
+        f"{stats['total_indexed']} indexed"
     )
 
     return stats
@@ -319,6 +365,7 @@ async def process_single_document(
     db_session: AsyncSession,
     document_id: int,
     generate_embeddings: bool = True,
+    index_in_search: bool = True,
 ) -> Dict[str, Any]:
     """
     Process a single document by ID.
@@ -327,6 +374,7 @@ async def process_single_document(
         db_session: Database session
         document_id: ID of document to process
         generate_embeddings: Whether to generate embeddings
+        index_in_search: Whether to index in Azure AI Search
 
     Returns:
         Dict with processing results
@@ -338,7 +386,9 @@ async def process_single_document(
     orchestrator = DocumentChunkingOrchestrator(db_session)
 
     result = await orchestrator.process_document(
-        document_id=document_id, generate_embeddings=generate_embeddings
+        document_id=document_id,
+        generate_embeddings=generate_embeddings,
+        index_in_search=index_in_search,
     )
     await db_session.commit()
 
