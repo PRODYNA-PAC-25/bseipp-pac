@@ -52,6 +52,24 @@ embedding_deployment = "text-embedding-ada-002"
 chat_deployment = "gpt-4o"
 api_version = "2024-08-01-preview"
 
+###### MONITORING & VERSIONING ######
+
+[default.monitoring]
+# Enable automated change detection
+ENABLE_CHANGE_DETECTION = false  # Disabled by default in dev
+CHECK_INTERVAL_HOURS = 24
+BATCH_SIZE = 100
+MAX_CONCURRENT_CHECKS = 10
+
+[default.versioning]
+# Number of version snapshots to keep in database
+KEEP_VERSIONS = 3
+# Archive old versions to blob storage
+ARCHIVE_TO_BLOB = false
+ARCHIVE_AFTER_DAYS = 90
+# Enable detailed change logging
+ENABLE_CHANGE_LOG = true
+
 ####### TESTING #######
 
 [testing]
@@ -86,3 +104,16 @@ BASE_ENV = "production"
 level = "WARNING"
 save = true
 save_path = "/var/log/pac"
+
+[production.monitoring]
+# Enable automated change detection in production
+ENABLE_CHANGE_DETECTION = true
+CHECK_INTERVAL_HOURS = 12  # More frequent in production
+BATCH_SIZE = 100
+MAX_CONCURRENT_CHECKS = 10
+
+[production.versioning]
+KEEP_VERSIONS = 3
+ARCHIVE_TO_BLOB = true  # Enable archival in production
+ARCHIVE_AFTER_DAYS = 90
+ENABLE_CHANGE_LOG = true

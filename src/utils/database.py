@@ -72,7 +72,13 @@ else:
 
 sessionmanager = DatabaseSessionManager(
     db_url,
-    engine_kwargs={"pool_size": 40, "max_overflow": 0, "pool_recycle": 120},
+    engine_kwargs={
+        "pool_size": 50,
+        "max_overflow": 10,
+        "pool_recycle": 120,
+        "pool_timeout": 120,  # Increase timeout for connection acquisition
+        "pool_pre_ping": True,  # Verify connections before use
+    },
 )
 
 

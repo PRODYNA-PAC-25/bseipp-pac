@@ -5,6 +5,7 @@ Handles CRUD operations for documents using the repository pattern.
 """
 
 from typing import List, Optional
+from datetime import datetime
 from sqlalchemy import select, update, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -203,7 +204,11 @@ class DocumentRepository:
         if existing:
             # Update existing document - convert create schema to update schema
             logger.debug(f"Updating existing document: {existing.id}")
-            update_schema = UpdateDocumentSchema(**document_data.model_dump())
+            # Exclude unset fields and None values to preserve existing data
+            update_data = document_data.model_dump(
+                exclude_unset=True, exclude_none=True
+            )
+            update_schema = UpdateDocumentSchema(**update_data)
             updated = await self.update(existing.id, update_schema)
             return updated, False
         else:
@@ -260,4 +265,98 @@ class DocumentRepository:
             query = query.limit(limit)
 
         result = await self.session.execute(query)
+        return list(result.scalars().all())
+
+    # Version tracking methods
+
+    async def get_stale_documents(
+        self, threshold: datetime, limit: Optional[int] = None
+    ) -> List[Document]:
+        """
+        Get documents that haven't been checked since threshold.
+
+        Used by change detector to find documents needing update checks.
+
+        Args:
+            threshold: DateTime threshold (e.g., 24 hours ago)
+            limit: Maximum number to return (None for all)
+
+        Returns:
+            List[Document]: Documents with last_scraped_at < threshold
+        """
+        query = (
+            select(Document)
+            .where(
+                (Document.last_scraped_at < threshold)
+                | (Document.last_scraped_at.is_(None))
+            )
+            .order_by(Document.last_scraped_at.asc().nullsfirst())
+        )
+
+        if limit:
+            query = query.limit(limit)
+
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
+
+    async def get_by_version(
+        self, document_id: int, version: int
+    ) -> Optional[Document]:
+        """
+        Get a document by specific version number.
+
+        Args:
+            document_id: Document ID
+            version: Version number
+
+        Returns:
+            Optional[Document]: Document if found at that version
+        """
+        result = await self.session.execute(
+            select(Document)
+            .where(Document.id == document_id)
+            .where(Document.version == version)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_documents_changed_after(
+        self, after: datetime, limit: Optional[int] = None
+    ) -> List[Document]:
+        """
+        Get documents that were updated after a specific date.
+
+        Args:
+            after: DateTime to filter from
+            limit: Maximum number to return (None for all)
+
+        Returns:
+            List[Document]: Recently updated documents
+        """
+        query = (
+            select(Document)
+            .where(Document.version_created_at > after)
+            .order_by(Document.version_created_at.desc())
+        )
+
+        if limit:
+            query = query.limit(limit)
+
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
+
+    async def get_document_version_history(self, url: str) -> List[Document]:
+        """
+        Get all version timestamps for a document by URL.
+
+        Args:
+            url: Document URL
+
+        Returns:
+            List[Document]: All versions of this document
+        """
+        result = await self.session.execute(
+            select(Document)
+            .where(Document.url == url)
+            .order_by(Document.version.desc())
+        )
         return list(result.scalars().all())

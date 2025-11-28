@@ -45,6 +45,10 @@ class Document(BaseModel):
     )
     # Git SHA from GitHub API (for GitHub sources)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    version_created_at: Mapped[datetime] = mapped_column(
+        nullable=False, default=lambda: datetime.utcnow()
+    )
+    # When this version was created (for temporal queries)
 
     # Document metadata (stored as JSON for flexibility)
     doc_metadata: Mapped[Optional[dict]] = mapped_column(
@@ -57,6 +61,10 @@ class Document(BaseModel):
     # pending, processing, processed, failed
 
     # Timestamps
+    first_scraped_at: Mapped[datetime] = mapped_column(
+        nullable=False, default=lambda: datetime.utcnow()
+    )
+    # When document was first ingested
     last_scraped_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
     last_processed_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
 
@@ -69,6 +77,8 @@ class Document(BaseModel):
     __table_args__ = (
         Index("idx_source_status", "source", "status"),
         Index("idx_content_hash", "content_hash"),
+        Index("idx_version_created_at", "version_created_at"),
+        Index("idx_last_scraped_at", "last_scraped_at"),
     )
 
     def __repr__(self) -> str:

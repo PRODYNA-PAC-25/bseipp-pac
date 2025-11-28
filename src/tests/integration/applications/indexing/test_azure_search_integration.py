@@ -302,10 +302,12 @@ class TestAzureSearchIntegration:
         )
         await db_session.commit()
 
-        # Wait for indexing to complete
+        # Wait for indexing to complete (Azure Search has eventual consistency)
         import asyncio
 
-        await asyncio.sleep(2)
+        await asyncio.sleep(
+            15
+        )  # Increased from 5 to 15 seconds for Azure Search indexing
 
         # Test 1: Hybrid search with relevant query
         query_interface = SearchQuery()
@@ -321,6 +323,20 @@ class TestAzureSearchIntegration:
         # Verify result structure
         # Note: Filter to only our test document since other test documents may still be indexed
         test_results = [r for r in results if r.document_id == test_document.id]
+
+        # Debug: Log what document IDs were actually found
+        if len(test_results) == 0:
+            found_doc_ids = [r.document_id for r in results]
+            print(f"\n⚠️  Test document {test_document.id} not found in results")
+            print(f"    Found document IDs: {found_doc_ids}")
+            print(
+                f"    Expected document_id: {test_document.id} (type: {type(test_document.id)})"
+            )
+            if results:
+                print(
+                    f"    Sample result document_id: {results[0].document_id} (type: {type(results[0].document_id)})"
+                )
+
         assert len(test_results) > 0, (
             f"Should find chunks for document {test_document.id}"
         )

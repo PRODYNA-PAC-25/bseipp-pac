@@ -28,6 +28,12 @@ class CreateDocumentSchema(BaseModel):
     )
     status: str = Field(default="pending", description="Processing status")
     version: int = Field(default=1, description="Document version")
+    version_created_at: Optional[datetime] = Field(
+        default=None, description="Timestamp when this version was created"
+    )
+    first_scraped_at: Optional[datetime] = Field(
+        default=None, description="Timestamp when document was first ingested"
+    )
     last_scraped_at: Optional[datetime] = Field(
         default=None, description="Last scraped timestamp"
     )
@@ -53,6 +59,8 @@ class UpdateDocumentSchema(BaseModel):
     doc_metadata: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
     status: Optional[str] = None
     version: Optional[int] = None
+    version_created_at: Optional[datetime] = None
+    first_scraped_at: Optional[datetime] = None
     last_scraped_at: Optional[datetime] = None
     last_processed_at: Optional[datetime] = None
 
@@ -77,6 +85,8 @@ class DocumentResponse(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+    version_created_at: datetime
+    first_scraped_at: datetime
     last_scraped_at: Optional[datetime] = None
     last_processed_at: Optional[datetime] = None
 
