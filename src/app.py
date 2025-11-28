@@ -5,13 +5,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from scalar_fastapi import get_scalar_api_reference
 
-from src.config import settings
-from src.routers import (
+from config import settings
+from routers import (
     healthz,
 )
-from src.utils import Logger
-from src.utils.db_session_manager import sessionmanager
-from src.utils.lifespans import Lifespans
+from utils import Logger
+from utils.db_session_manager import sessionmanager
+from utils.lifespans import Lifespans
 
 logger = Logger.get_logger(suffix="app")
 

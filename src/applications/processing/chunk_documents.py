@@ -76,7 +76,7 @@ class DocumentChunkingOrchestrator:
             ValueError: If document not found or in invalid state
             Exception: On processing errors
         """
-        logger.info(f"Starting processing for document {document_id}")
+        logger.debug(f"Starting processing for document {document_id}")
 
         # Fetch document
         document = await self.doc_repo.get_by_id(document_id)
@@ -100,13 +100,13 @@ class DocumentChunkingOrchestrator:
             # Delete existing chunks if any (re-chunking)
             existing_count = await self.chunk_repo.delete_by_document_id(document_id)
             if existing_count > 0:
-                logger.info(
+                logger.debug(
                     f"Deleted {existing_count} existing chunks for document {document_id}"
                 )
 
             # Chunk the document
             chunk_results = await self._chunk_document(document)
-            logger.info(
+            logger.debug(
                 f"Created {len(chunk_results)} chunks for document {document_id}"
             )
 
@@ -182,7 +182,7 @@ class DocumentChunkingOrchestrator:
             )
             await self.db_session.flush()
 
-            logger.info(f"Successfully processed document {document_id}")
+            logger.debug(f"Successfully processed document {document_id}")
 
             return {
                 "document_id": document_id,

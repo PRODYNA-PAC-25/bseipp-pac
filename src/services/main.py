@@ -9,10 +9,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.services.api.v1.router import api_router
-from src.tools.database import sessionmanager
-from src.utils.config import settings
-from src.utils.logging import Logger
+from services.api.v1.router import api_router
+from tools.database import sessionmanager
+from utils.config import settings
+from utils.logging import Logger
 
 logger = Logger.get_logger(suffix="main")
 

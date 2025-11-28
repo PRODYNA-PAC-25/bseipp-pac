@@ -29,12 +29,12 @@ class TestSearchFilters:
     def test_filters_to_odata_tags_single(self):
         """Test tags filter with single tag."""
         filters = SearchFilters(tags=["compute"])
-        assert filters.to_odata() == "search.in(tags, 'compute', ',')"
+        assert filters.to_odata() == "tags/any(t: t eq 'compute')"
 
     def test_filters_to_odata_tags_multiple(self):
         """Test tags filter with multiple tags."""
         filters = SearchFilters(tags=["compute", "networking"])
-        assert filters.to_odata() == "search.in(tags, 'compute,networking', ',')"
+        assert filters.to_odata() == "tags/any(t: t eq 'compute' or t eq 'networking')"
 
     def test_filters_to_odata_content_type(self):
         """Test content_type filter."""
@@ -61,7 +61,7 @@ class TestSearchFilters:
 
         # Check all filters are present and combined with 'and'
         assert "vendor eq 'azure'" in odata
-        assert "search.in(tags, 'compute', ',')" in odata
+        assert "tags/any(t: t eq 'compute')" in odata
         assert "content_type eq 'markdown'" in odata
         assert " and " in odata
 
@@ -358,7 +358,7 @@ class TestSearchQuery:
 
         # Verify tags filter was applied
         call_kwargs = mock_search_client.hybrid_search.call_args[1]
-        assert "search.in(tags," in call_kwargs["filters"]
+        assert "tags/any(t:" in call_kwargs["filters"]
 
     @pytest.mark.asyncio
     async def test_get_similar_chunks(

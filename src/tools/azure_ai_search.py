@@ -12,9 +12,9 @@ from azure.search.documents import SearchClient
 from azure.search.documents.indexes import SearchIndexClient
 from azure.search.documents.models import VectorizedQuery
 
-from src.utils.config import settings
-from src.utils.logging import Logger
-from src.utils.exceptions import VectorSearchException
+from utils.config import settings
+from utils.logging import Logger
+from utils.exceptions import VectorSearchException
 
 logger = Logger.get_logger(suffix="azure_ai_search")
 
@@ -37,14 +37,17 @@ class AzureAISearchClient:
         - AZURE_SEARCH_ENDPOINT: Your search service endpoint
         - AZURE_SEARCH_KEY: Admin API key (from Key Vault)
         """
-        self.endpoint = settings.get("AZURE_SEARCH_ENDPOINT")
-        self.api_key = settings.get("AZURE_SEARCH_KEY")
+        # Try reading from nested config first (settings.toml format)
+        self.endpoint = getattr(
+            settings.azure_search, "endpoint", None
+        ) or settings.get("AZURE_SEARCH_ENDPOINT")
+        self.api_key = settings.get("AZURE_SEARCH_KEY")  # Secrets are stored flat
         self.index_name = index_name
 
         if not self.endpoint or not self.api_key:
             raise ValueError(
                 "Azure AI Search credentials not configured. "
-                "Set AZURE_SEARCH_ENDPOINT and AZURE_SEARCH_KEY in settings."
+                "Set azure_search.endpoint in settings.toml and AZURE_SEARCH_KEY in .secrets.toml"
             )
 
         self.credential = AzureKeyCredential(self.api_key)

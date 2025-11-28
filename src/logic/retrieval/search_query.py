@@ -41,7 +41,9 @@ class SearchFilters:
         Examples:
             - vendor="azure" -> "vendor eq 'azure'"
             - vendor="azure", tags=["compute"] ->
-              "vendor eq 'azure' and search.in(tags, 'compute', ',')"
+              "vendor eq 'azure' and tags/any(t: t eq 'compute')"
+            - tags=["compute", "networking"] ->
+              "tags/any(t: t eq 'compute' or t eq 'networking')"
         """
         filters = []
 
@@ -52,9 +54,13 @@ class SearchFilters:
             filters.append(f"source eq '{self.source}'")
 
         if self.tags:
-            # Use search.in for array matching
-            tags_str = ",".join(self.tags)
-            filters.append(f"search.in(tags, '{tags_str}', ',')")
+            # For Collection fields, use tags/any(t: ...) lambda syntax
+            # Multiple tags are OR'd together: tag1 OR tag2 OR tag3
+            if len(self.tags) == 1:
+                filters.append(f"tags/any(t: t eq '{self.tags[0]}')")
+            else:
+                tag_conditions = " or ".join(f"t eq '{tag}'" for tag in self.tags)
+                filters.append(f"tags/any(t: {tag_conditions})")
 
         if self.content_type:
             filters.append(f"content_type eq '{self.content_type}'")

@@ -9,9 +9,9 @@ from typing import Optional, List
 
 from azure.storage.blob import BlobServiceClient
 
-from src.utils.config import settings
-from src.utils.logging import Logger
-from src.utils.exceptions import ServiceIntegrationException
+from utils.config import settings
+from utils.logging import Logger
+from utils.exceptions import ServiceIntegrationException
 
 logger = Logger.get_logger(suffix="azure_blob")
 

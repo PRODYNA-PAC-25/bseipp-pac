@@ -85,7 +85,7 @@ class ChunkIndexingOrchestrator:
         start_time = datetime.now(UTC)
 
         try:
-            logger.info(
+            logger.debug(
                 f"Starting indexing for {len(chunk_ids)} chunks "
                 f"(generate_embeddings={generate_embeddings})"
             )
@@ -100,7 +100,7 @@ class ChunkIndexingOrchestrator:
             if not chunks:
                 raise ValidationException(f"No chunks found for IDs: {chunk_ids}")
 
-            logger.info(f"Found {len(chunks)} chunks")
+            logger.debug(f"Found {len(chunks)} chunks")
 
             # Generate embeddings if needed
             embeddings_generated = 0
@@ -108,7 +108,7 @@ class ChunkIndexingOrchestrator:
                 chunks_needing_embeddings = [c for c in chunks if c.embedding is None]
 
                 if chunks_needing_embeddings:
-                    logger.info(
+                    logger.debug(
                         f"Generating embeddings for {len(chunks_needing_embeddings)} chunks"
                     )
 
@@ -118,7 +118,7 @@ class ChunkIndexingOrchestrator:
                         batch_size=batch_size,
                     )
 
-                    logger.info(f"Generated {embeddings_generated} embeddings")
+                    logger.debug(f"Generated {embeddings_generated} embeddings")
 
             # Verify all chunks now have embeddings
             chunks_without_embeddings = [c.id for c in chunks if c.embedding is None]
@@ -129,7 +129,7 @@ class ChunkIndexingOrchestrator:
                 )
 
             # Upload to search index
-            logger.info(f"Uploading {len(chunks)} chunks to search index")
+            logger.debug(f"Uploading {len(chunks)} chunks to search index")
             upload_result = await self.search_repo.index_chunks(
                 chunk_ids=[c.id for c in chunks], batch_size=batch_size
             )
@@ -145,7 +145,7 @@ class ChunkIndexingOrchestrator:
                 "duration_seconds": round(duration, 2),
             }
 
-            logger.info(
+            logger.debug(
                 f"Indexing complete: {result['uploaded']}/{result['total']} "
                 f"chunks uploaded in {result['duration_seconds']}s"
             )
@@ -395,7 +395,7 @@ class ChunkIndexingOrchestrator:
             # Flush changes to database
             await self.db_session.flush()
 
-            logger.info(f"Generated {generated_count} embeddings total")
+            logger.debug(f"Generated {generated_count} embeddings total")
             return generated_count
 
         except Exception as e:

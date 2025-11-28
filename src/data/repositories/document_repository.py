@@ -50,7 +50,7 @@ class DocumentRepository:
         await self.session.flush()
         await self.session.refresh(document)
 
-        logger.info(f"Created document: {document.id} - {document.title}")
+        logger.debug(f"Created document: {document.id} - {document.title}")
         return document
 
     async def get_by_id(self, document_id: int) -> Optional[Document]:
@@ -202,13 +202,13 @@ class DocumentRepository:
 
         if existing:
             # Update existing document - convert create schema to update schema
-            logger.info(f"Updating existing document: {existing.id}")
+            logger.debug(f"Updating existing document: {existing.id}")
             update_schema = UpdateDocumentSchema(**document_data.model_dump())
             updated = await self.update(existing.id, update_schema)
             return updated, False
         else:
             # Create new document
-            logger.info(f"Creating new document from URL: {url}")
+            logger.debug(f"Creating new document from URL: {url}")
             created = await self.create(document_data)
             return created, True
 
@@ -240,4 +240,24 @@ class DocumentRepository:
         result = await self.session.execute(
             select(Document).where(Document.status == "pending").limit(limit)
         )
+        return list(result.scalars().all())
+
+    async def get_documents_by_status(
+        self, status: str, limit: Optional[int] = None
+    ) -> List[Document]:
+        """
+        Get documents by status.
+
+        Args:
+            status: Document status (pending, processed, failed)
+            limit: Maximum number to return (None for all)
+
+        Returns:
+            List[Document]: Documents with specified status
+        """
+        query = select(Document).where(Document.status == status)
+        if limit:
+            query = query.limit(limit)
+
+        result = await self.session.execute(query)
         return list(result.scalars().all())

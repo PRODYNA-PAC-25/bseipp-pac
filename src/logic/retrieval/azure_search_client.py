@@ -153,7 +153,7 @@ class AzureSearchClient:
             return {"uploaded": 0, "failed": 0, "total": 0}
 
         try:
-            logger.info(f"Upserting {len(chunks)} chunks to search index")
+            logger.debug(f"Upserting {len(chunks)} chunks to search index")
 
             # Upload documents (upserts based on chunk_id key)
             result = self.search_client.upload_documents(documents=chunks)
@@ -169,7 +169,7 @@ class AzureSearchClient:
                     if not r.succeeded:
                         logger.error(f"Upload failed for {r.key}: {r.error_message}")
 
-            logger.info(f"Successfully uploaded {succeeded}/{len(chunks)} chunks")
+            logger.debug(f"Successfully uploaded {succeeded}/{len(chunks)} chunks")
 
             return {
                 "uploaded": succeeded,
@@ -198,7 +198,7 @@ class AzureSearchClient:
                 Examples:
                 - "vendor eq 'azure'"
                 - "vendor eq 'aws' and document_version ge 2"
-                - "search.in(tags, 'networking,security', ',')"
+                - "tags/any(t: t eq 'networking' or t eq 'security')"
             top_k: Number of results to return (default: 50)
 
         Returns:

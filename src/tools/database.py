@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from src.utils.config import settings
-from src.utils.logging import Logger
+from utils.config import settings
+from utils.logging import Logger
 
 logger = Logger.get_logger(suffix="database")
 

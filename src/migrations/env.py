@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 # Import your models here so Alembic can detect schema changes
-from src.data.models import Base
-from src.utils.config import settings
+from data.models import Base
+from utils.config import settings
 
 # this is the Alembic Config object
 config = context.config

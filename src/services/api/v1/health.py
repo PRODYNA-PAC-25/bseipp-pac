@@ -5,7 +5,7 @@ Health check endpoint.
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.tools.database import get_db_session
+from tools.database import get_db_session
 
 router = APIRouter()
 

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from src.utils.config import settings
+from utils.config import settings
 import logging
 
 logger = logging.getLogger(__name__)

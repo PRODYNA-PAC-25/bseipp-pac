@@ -1,64 +1,59 @@
-# Default environment configuration
 [default]
 BASE_ENV = "dev"
 
-# Database configuration (PostgreSQL)
 [default.database]
-URL = "localhost"
-NAME = "pac"
+URL = "bseipp-pac-postgres.postgres.database.azure.com"
+NAME = "pac_db"
 PORT = 5432
-USER = "admin"
-# PASSWORD should be set via environment variable or .secrets.toml
+USER = "dbadmin"
 
-# Logging configuration
 [default.log]
 level = "INFO"
 save = false
 save_path = "./log"
 
-# Langfuse configuration for LLM observability
+###### LANGFUSE ######
+
 [default.langfuse]
-HOST_URL = "https://cloud.langfuse.com"
-PROMPT_LABEL = "production"
-ENVIRONMENT = "default"
-# API keys should be set via environment variables:
-# LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY
+HOST_URL="https://cloud.langfuse.com"
+PROMPT_LABEL="production"
+ENVIRONMENT="default"
 
-# AWS Bedrock configuration for AI models
-[default.bedrock]
-REGION = "us-east-1"
-MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+[default.langfuse.prompts]
+TEST_PROMPT = "test-prompt"
+GOAL_DECOMPOSITION_PROMPT = "goal-decomposition"
+PLAYBOOK_GENERATION_PROMPT = "playbook-generation"
+PLAYBOOK_SYNTHESIS_PROMPT = "playbook-synthesis"
 
-# GitHub API configuration
+###### GITHUB ######
+
 [default.github]
-# Rate limiting configuration for GitHub API
-# With authentication: 5000 requests/hour
-# Delay between requests in seconds
 rate_limit_delay = 0.5
-
-# Git clone configuration for bulk ingestion
-# Temporary directory for cloning repositories (uses system temp if not specified)
 temp_clone_dir = "/tmp/pac_clones"
-# Use shallow clones (--depth 1) for faster downloads
 shallow_clone = true
-# Default branch to clone
 default_branch = "main"
 
-# Azure documentation repository configuration
 [default.github.repos.azure]
 owner = "MicrosoftDocs"
 name = "azure-docs"
 base_path = "articles"
 branch = "main"
 
-# Azure AI Search configuration for vector search
 [default.azure_search]
-endpoint = "https://your-search-service.search.windows.net"
+endpoint = "https://search-bseipp-pac-2025.search.windows.net"
 index_name = "pac-chunks"
 api_version = "2024-07-01"
-# AZURE_SEARCH_KEY should be set via environment variable or .secrets.toml
 
-# Testing environment (overrides default settings)
+[default.azure_openai]
+endpoint = "https://swedencentral.api.cognitive.microsoft.com/"
+# Embedding model for vector generation
+embedding_deployment = "text-embedding-ada-002"
+# Chat model for RAG agent - using gpt-4o for better structured output support
+chat_deployment = "gpt-4o"
+api_version = "2024-08-01-preview"
+
+####### TESTING #######
+
 [testing]
 BASE_ENV = "testing"
 
@@ -72,7 +67,18 @@ USER = "admin"
 level = "DEBUG"
 save = false
 
-# Production environment (for future Azure deployment)
+[testing.azure_openai]
+endpoint = "https://swedencentral.api.cognitive.microsoft.com/"
+deployment_name = "text-embedding-ada-002"
+api_version = "2024-08-01-preview"
+
+[testing.azure_search]
+endpoint = "https://search-bseipp-pac-2025.search.windows.net"
+index_name = "pac-chunks"
+api_version = "2024-07-01"
+
+##### PRODUCTION #####
+
 [production]
 BASE_ENV = "production"
 
@@ -80,6 +86,3 @@ BASE_ENV = "production"
 level = "WARNING"
 save = true
 save_path = "/var/log/pac"
-
-# Production database and secrets should be set via environment variables
-# or Azure Key Vault

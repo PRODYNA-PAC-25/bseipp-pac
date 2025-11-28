@@ -81,7 +81,7 @@ class MarkdownChunker(BaseChunker):
         # Greedily pack sections into chunks
         chunks = self._pack_sections_into_chunks(sections, content)
 
-        logger.info(
+        logger.debug(
             f"Chunked document into {len(chunks)} chunks "
             f"(target: {self.target_tokens} tokens, overlap: {self.overlap_tokens})"
         )

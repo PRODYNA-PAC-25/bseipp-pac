@@ -71,7 +71,7 @@ class SearchRepository:
             return {"total": 0, "uploaded": 0, "failed": 0, "batches": 0}
 
         try:
-            logger.info(f"Indexing {len(chunk_ids)} chunks")
+            logger.debug(f"Indexing {len(chunk_ids)} chunks")
 
             # Fetch chunks with their parent documents
             result = await self.session.execute(
@@ -108,11 +108,11 @@ class SearchRepository:
                 total_failed += result["failed"]
                 num_batches += 1
 
-                logger.info(
+                logger.debug(
                     f"Batch {num_batches}: uploaded {result['uploaded']}/{len(batch)}"
                 )
 
-            logger.info(
+            logger.debug(
                 f"Indexing complete: {total_uploaded}/{len(chunks)} chunks uploaded"
             )
 
@@ -340,6 +340,9 @@ class SearchRepository:
         # Generate unique chunk_id (format: doc{id}_chunk{index})
         chunk_id = f"doc{doc.id}_chunk{chunk.chunk_index}"
 
+        # Ensure embedding is a proper list (convert from PostgreSQL ARRAY type)
+        embedding = list(chunk.embedding) if chunk.embedding is not None else None
+
         # Build search document
         search_doc = {
             # Identifiers
@@ -350,7 +353,7 @@ class SearchRepository:
             "content": chunk.content,
             "title": doc.title,
             # Vector
-            "content_vector": chunk.embedding,
+            "content_vector": embedding,
             # Metadata
             "source": doc.source,
             "vendor": vendor,
@@ -363,11 +366,14 @@ class SearchRepository:
             # Context
             "preceding_context": chunk.preceding_context,
             "following_context": chunk.following_context,
-            # Timestamps
+            # Timestamps - Azure Search requires ISO8601 with timezone (DateTimeOffset)
+            # Format: "2025-11-27T14:53:34.370085Z" or "2025-11-27T14:53:34.370085+00:00"
             "last_scraped_at": (
-                doc.last_scraped_at.isoformat() if doc.last_scraped_at else None
+                doc.last_scraped_at.replace(tzinfo=UTC).isoformat()
+                if doc.last_scraped_at
+                else None
             ),
-            "indexed_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
+            "indexed_at": datetime.now(UTC).isoformat(),
         }
 
         return search_doc

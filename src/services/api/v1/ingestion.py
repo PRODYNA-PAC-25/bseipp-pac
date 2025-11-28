@@ -10,10 +10,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.applications.ingestion.ingest_documents import ingest_documents
-from src.data.schemas.document import IngestionRequest, IngestionResponse
-from src.tools.database import get_db_session
-from src.utils.logging import Logger
+from applications.ingestion.ingest_documents import ingest_documents
+from data.schemas.document import IngestionRequest, IngestionResponse
+from tools.database import get_db_session
+from utils.logging import Logger
 
 router = APIRouter()
 logger = Logger.get_logger(suffix="ingestion_api")

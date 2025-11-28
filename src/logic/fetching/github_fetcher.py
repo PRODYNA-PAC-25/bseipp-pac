@@ -10,12 +10,12 @@ from pathlib import Path
 
 from github import GithubException
 
-from src.tools.github_client import GitHubClient
-from src.logic.fetching.base_document_fetcher import (
+from tools.github_client import GitHubClient
+from logic.fetching.base_document_fetcher import (
     BaseDocumentFetcher,
     DocumentFetchResult,
 )
-from src.utils.config import settings
+from utils.config import settings
 import logging
 
 logger = logging.getLogger(__name__)

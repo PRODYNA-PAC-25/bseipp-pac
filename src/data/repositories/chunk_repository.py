@@ -50,7 +50,7 @@ class ChunkRepository:
         await self.session.flush()
         await self.session.refresh(chunk)
 
-        logger.info(
+        logger.debug(
             f"Created chunk: {chunk.id} - doc_id={chunk.document_id}, index={chunk.chunk_index}"
         )
         return chunk
@@ -76,7 +76,7 @@ class ChunkRepository:
         for chunk in chunks:
             await self.session.refresh(chunk)
 
-        logger.info(f"Created {len(chunks)} chunks in bulk")
+        logger.debug(f"Created {len(chunks)} chunks in bulk")
         return chunks
 
     async def get_by_id(self, chunk_id: int) -> Optional[Chunk]:
@@ -225,7 +225,7 @@ class ChunkRepository:
         await self.session.flush()
 
         deleted_count = result.rowcount
-        logger.info(f"Deleted {deleted_count} chunks for document {document_id}")
+        logger.debug(f"Deleted {deleted_count} chunks for document {document_id}")
         return deleted_count
 
     async def count_by_document_id(self, document_id: int) -> int:

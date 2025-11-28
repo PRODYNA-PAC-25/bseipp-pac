@@ -134,9 +134,12 @@ def get_chunk_index_schema(index_name: str) -> SearchIndex:
                 analyzer_name="en.microsoft",
             ),
             # === Tags (array for multi-value filtering) ===
-            SearchableField(
+            # Note: Must use SearchField (not SearchableField) for Collection types
+            # SearchableField incorrectly converts Collection(String) to plain String
+            SearchField(
                 name="tags",
                 type=SearchFieldDataType.Collection(SearchFieldDataType.String),
+                searchable=True,
                 filterable=True,
                 facetable=True,
             ),

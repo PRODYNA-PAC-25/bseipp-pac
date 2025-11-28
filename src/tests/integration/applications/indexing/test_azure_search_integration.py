@@ -319,7 +319,13 @@ class TestAzureSearchIntegration:
         assert len(results) > 0, "Should find relevant chunks"
 
         # Verify result structure
-        top_result = results[0]
+        # Note: Filter to only our test document since other test documents may still be indexed
+        test_results = [r for r in results if r.document_id == test_document.id]
+        assert len(test_results) > 0, (
+            f"Should find chunks for document {test_document.id}"
+        )
+
+        top_result = test_results[0]
         assert top_result.chunk_id is not None
         assert top_result.document_id == test_document.id
         assert top_result.content is not None
@@ -446,6 +452,11 @@ class TestAzureSearchIntegration:
 
         initial_chunks = initial_result["uploaded"]
         print(f"\n✓ Initial indexing: {initial_chunks} chunks")
+
+        # Wait for Azure Search indexing to complete (eventual consistency)
+        import asyncio
+
+        await asyncio.sleep(2)
 
         # Delete from search index
         delete_result = await indexing_orchestrator.delete_document_from_index(

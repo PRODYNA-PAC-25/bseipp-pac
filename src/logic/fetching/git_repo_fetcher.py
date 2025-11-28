@@ -22,11 +22,13 @@ import tempfile
 from pathlib import Path
 from typing import List, Optional
 
-from src.logic.fetching.base_document_fetcher import (
+from tqdm import tqdm
+
+from logic.fetching.base_document_fetcher import (
     BaseDocumentFetcher,
     DocumentFetchResult,
 )
-from src.utils.config import settings
+from utils.config import settings
 import logging
 
 logger = logging.getLogger(__name__)
@@ -105,9 +107,15 @@ class GitRepoFetcher(BaseDocumentFetcher):
                 markdown_files = markdown_files[:limit]
                 logger.info(f"Limited to {limit} files")
 
-            # Fetch documents
+            # Fetch documents with progress bar
             results = []
-            for file_path in markdown_files:
+            for file_path in tqdm(
+                markdown_files,
+                desc="Reading and processing files",
+                unit="file",
+                leave=False,
+                dynamic_ncols=True,
+            ):
                 try:
                     result = self._fetch_file(file_path)
                     results.append(result)
@@ -257,12 +265,34 @@ class GitRepoFetcher(BaseDocumentFetcher):
         Returns:
             DocumentFetchResult
         """
-        # Read file content
-        try:
-            content = file_path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            logger.warning(f"UTF-8 decode failed for {file_path}, trying latin-1")
-            content = file_path.read_text(encoding="latin-1")
+        # Read file content with proper encoding detection
+        raw_content = file_path.read_bytes()
+
+        # Try to detect encoding from BOM
+        if raw_content.startswith(b"\xff\xfe"):  # UTF-16 LE BOM
+            content = raw_content.decode("utf-16-le")
+            logger.debug(f"Decoded {file_path} as UTF-16 LE")
+        elif raw_content.startswith(b"\xfe\xff"):  # UTF-16 BE BOM
+            content = raw_content.decode("utf-16-be")
+            logger.debug(f"Decoded {file_path} as UTF-16 BE")
+        elif raw_content.startswith(b"\xef\xbb\xbf"):  # UTF-8 BOM
+            content = raw_content[3:].decode("utf-8")
+            logger.debug(f"Decoded {file_path} as UTF-8 with BOM")
+        else:
+            # Try UTF-8 first (most common)
+            try:
+                content = raw_content.decode("utf-8")
+            except UnicodeDecodeError:
+                # Fallback to latin-1
+                logger.warning(f"UTF-8 decode failed for {file_path}, trying latin-1")
+                content = raw_content.decode("latin-1")
+
+        # Sanitize: remove null bytes that PostgreSQL can't handle
+        if "\x00" in content:
+            logger.warning(
+                f"Removing {content.count(chr(0))} null bytes from {file_path}"
+            )
+            content = content.replace("\x00", "")
 
         # Get relative path from repo root
         relative_path = file_path.relative_to(self.repo_path)

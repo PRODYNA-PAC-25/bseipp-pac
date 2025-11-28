@@ -10,7 +10,7 @@ from typing import Optional, List, Dict, Any
 
 from github import Github, Repository, ContentFile, GithubException
 
-from src.utils.config import settings
+from utils.config import settings
 import logging
 
 logger = logging.getLogger(__name__)
@@ -128,7 +128,7 @@ class GitHubClient:
             file: ContentFile object
 
         Returns:
-            Decoded file content as string
+            Decoded file content as string (sanitized to remove null bytes)
 
         Raises:
             GithubException: If content cannot be fetched
@@ -137,17 +137,40 @@ class GitHubClient:
             # Rate limiting
             time.sleep(self.rate_limit_delay)
 
-            content = file.decoded_content.decode("utf-8")
+            raw_content = file.decoded_content
+
+            # Try to detect encoding from BOM
+            if raw_content.startswith(b"\xff\xfe"):  # UTF-16 LE BOM
+                content = raw_content.decode("utf-16-le")
+                logger.debug(f"Decoded {file.path} as UTF-16 LE")
+            elif raw_content.startswith(b"\xfe\xff"):  # UTF-16 BE BOM
+                content = raw_content.decode("utf-16-be")
+                logger.debug(f"Decoded {file.path} as UTF-16 BE")
+            elif raw_content.startswith(b"\xef\xbb\xbf"):  # UTF-8 BOM
+                content = raw_content[3:].decode("utf-8")
+                logger.debug(f"Decoded {file.path} as UTF-8 with BOM")
+            else:
+                # Try UTF-8 first (most common)
+                try:
+                    content = raw_content.decode("utf-8")
+                    logger.debug(f"Decoded {file.path} as UTF-8")
+                except UnicodeDecodeError:
+                    # Fallback to latin-1
+                    logger.warning(
+                        f"Could not decode {file.path} as UTF-8, trying latin-1"
+                    )
+                    content = raw_content.decode("latin-1")
+                    logger.debug(f"Decoded {file.path} as latin-1")
+
+            # Sanitize: remove null bytes that PostgreSQL can't handle
+            if "\x00" in content:
+                logger.warning(
+                    f"Removing {content.count(chr(0))} null bytes from {file.path}"
+                )
+                content = content.replace("\x00", "")
+
             logger.debug(f"Retrieved content for {file.path} ({len(content)} bytes)")
             return content
-
-        except UnicodeDecodeError:
-            logger.warning(f"Could not decode {file.path} as UTF-8, trying latin-1")
-            try:
-                return file.decoded_content.decode("latin-1")
-            except Exception as e:
-                logger.error(f"Failed to decode {file.path}: {e}")
-                raise
 
         except GithubException as e:
             logger.error(f"Error fetching content for {file.path}: {e}")
