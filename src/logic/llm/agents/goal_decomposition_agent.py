@@ -1,8 +1,8 @@
 """Goal Decomposition Agent - Breaks user goals into specific subtasks."""
 
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import Optional
 
+from data.schemas.agents import GoalDecompositionOutput
 from logic.llm.traced_agent import TracedAgent
 from logic.llm.tools.search_tools import detect_vendor
 from logic.llm.model_router import get_model_router, TaskType
@@ -10,40 +10,6 @@ from utils.config import settings
 from utils.logging import Logger
 
 logger = Logger.get_logger(suffix="goal-decomposition-agent")
-
-
-class Subtask(BaseModel):
-    """Represents a single subtask in the goal decomposition."""
-
-    id: str = Field(
-        ..., description="Unique identifier for the subtask (e.g., 'task-1')"
-    )
-    title: str = Field(..., description="Clear, specific title for the subtask")
-    description: str = Field(
-        ..., description="Brief description of what needs to be accomplished"
-    )
-    keywords: List[str] = Field(
-        ...,
-        description="Keywords for documentation search (technical terms, service names)",
-    )
-    complexity: str = Field(
-        ..., description="Estimated complexity: 'simple', 'medium', or 'complex'"
-    )
-    dependencies: List[str] = Field(
-        default_factory=list, description="IDs of tasks that must complete first"
-    )
-
-
-class GoalDecompositionOutput(BaseModel):
-    """Output from goal decomposition agent."""
-
-    vendor: str = Field(
-        ..., description="Detected cloud vendor: 'azure', 'aws', 'gcp', or 'multi'"
-    )
-    goal_summary: str = Field(..., description="One sentence summary of user's goal")
-    subtasks: List[Subtask] = Field(
-        ..., description="List of specific subtasks (3-7 tasks)"
-    )
 
 
 class GoalDecompositionAgent(TracedAgent):

@@ -1,80 +1,16 @@
 """Playbook Generation Agent - Creates detailed playbooks for subtasks."""
 
-from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any
 
+from data.schemas.agents import (
+    PlaybookGenerationOutput,
+)
 from logic.llm.traced_agent import TracedAgent
 from logic.llm.model_router import get_model_router, TaskType
 from utils.config import settings
 from utils.logging import Logger
 
 logger = Logger.get_logger(suffix="playbook-generation-agent")
-
-
-class PlaybookStep(BaseModel):
-    """Represents a single step in a playbook."""
-
-    step: int = Field(..., description="Step number")
-    title: str = Field(..., description="Step title")
-    description: str = Field(
-        ..., description="Detailed explanation of what to do and why"
-    )
-    commands: List[str] = Field(
-        default_factory=list, description="CLI commands to execute"
-    )
-    code_snippets: List[Dict[str, str]] = Field(
-        default_factory=list, description="Code snippets with language and code"
-    )
-    verification: str = Field(..., description="How to verify this step succeeded")
-    troubleshooting: List[str] = Field(
-        default_factory=list, description="Common issues and solutions"
-    )
-
-
-class PlaybookValidation(BaseModel):
-    """Validation steps for the entire playbook."""
-
-    description: str = Field(
-        ..., description="How to validate the entire task completed successfully"
-    )
-    tests: List[str] = Field(default_factory=list, description="Specific tests to run")
-
-
-class PlaybookSource(BaseModel):
-    """Source documentation used for the playbook."""
-
-    title: str = Field(..., description="Document title")
-    source: str = Field(..., description="Source identifier (e.g., 'azure-docs')")
-    relevance: str = Field(
-        ..., description="Relevance level: 'high', 'medium', or 'low'"
-    )
-
-
-class Playbook(BaseModel):
-    """Detailed playbook for a single subtask."""
-
-    overview: str = Field(
-        ..., description="Brief description of what this accomplishes"
-    )
-    prerequisites: List[str] = Field(
-        default_factory=list, description="Prerequisites required before starting"
-    )
-    estimated_time: str = Field(..., description="Estimated time to complete")
-    steps: List[PlaybookStep] = Field(..., description="Step-by-step instructions")
-    validation: PlaybookValidation = Field(
-        ..., description="How to validate completion"
-    )
-    sources: List[PlaybookSource] = Field(
-        default_factory=list, description="Documentation sources used"
-    )
-
-
-class PlaybookGenerationOutput(BaseModel):
-    """Output from playbook generation agent."""
-
-    task_id: str = Field(..., description="ID of the subtask this playbook is for")
-    title: str = Field(..., description="Task title")
-    playbook: Playbook = Field(..., description="Detailed playbook")
 
 
 class PlaybookGenerationAgent(TracedAgent):

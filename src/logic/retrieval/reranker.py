@@ -10,49 +10,16 @@ Uses LLM-based scoring for intelligent reranking beyond simple vector similarity
 """
 
 from typing import List, Optional
-from pydantic import BaseModel, Field
 
+from data.schemas.reranking import RerankingOutput
+from data.schemas.search import SearchResult, RankedSearchResult
 from tools.azure_openai import get_azure_openai_client
 from logic.llm.model_router import get_model_router, TaskType
 from logic.llm.traced_agent import LangfuseClient
-from logic.retrieval.search_query import SearchResult, RankedSearchResult
 from utils.config import settings
 from utils.logging import Logger
 
 logger = Logger.get_logger(suffix="reranker")
-
-
-class DocumentScore(BaseModel):
-    """Scoring for a single document."""
-
-    chunk_id: str = Field(..., description="Chunk ID being scored")
-    actionability: int = Field(
-        ...,
-        ge=1,
-        le=5,
-        description="1-5: Does it contain concrete steps/commands/config?",
-    )
-    topical_fit: int = Field(
-        ...,
-        ge=1,
-        le=5,
-        description="1-5: Does it match the specific goal and vendor?",
-    )
-    temporal_fit: int = Field(
-        ...,
-        ge=1,
-        le=5,
-        description="1-5: Is it current and relevant to latest practices?",
-    )
-    reasoning: str = Field(
-        ..., description="Brief explanation of scores (1-2 sentences)"
-    )
-
-
-class RerankingOutput(BaseModel):
-    """Output from reranking agent."""
-
-    scores: List[DocumentScore] = Field(..., description="Scores for each document")
 
 
 class DocumentReranker:

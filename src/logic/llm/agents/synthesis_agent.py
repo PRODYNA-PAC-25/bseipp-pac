@@ -1,95 +1,17 @@
 """Synthesis Agent - Combines playbooks into comprehensive execution plan."""
 
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
 
+from data.schemas.agents import (
+    SynthesisOutput,
+    PlaybookGenerationOutput,
+)
 from logic.llm.traced_agent import TracedAgent
-from logic.llm.agents.playbook_generation_agent import PlaybookGenerationOutput
 from logic.llm.model_router import get_model_router, TaskType
 from utils.config import settings
 from utils.logging import Logger
 
 logger = Logger.get_logger(suffix="synthesis-agent")
-
-
-class ExecutionTask(BaseModel):
-    """Task within a phase of the execution plan."""
-
-    task_id: str = Field(..., description="Task identifier")
-    title: str = Field(..., description="Task title")
-    steps: List[Any] = Field(
-        default_factory=list, description="Steps from the playbook (can be simplified)"
-    )
-    parallel_execution_possible: bool = Field(
-        default=False, description="Whether this task can run in parallel with others"
-    )
-    parallel_with: List[str] = Field(
-        default_factory=list, description="Task IDs this can run in parallel with"
-    )
-    why_first: Optional[str] = Field(
-        None, description="Explanation of why this task comes first (if applicable)"
-    )
-    note: Optional[str] = Field(
-        None, description="Additional notes about task execution"
-    )
-
-
-class ExecutionPhase(BaseModel):
-    """Phase in the execution plan."""
-
-    phase: int = Field(..., description="Phase number")
-    name: str = Field(..., description="Phase name")
-    description: str = Field(..., description="What this phase accomplishes")
-    estimated_time: str = Field(..., description="Estimated time for this phase")
-    tasks: List[ExecutionTask] = Field(..., description="Tasks in this phase")
-
-
-class ExecutionPlanDetail(BaseModel):
-    """Detailed execution plan structure."""
-
-    phases: List[ExecutionPhase] = Field(..., description="Ordered phases of execution")
-
-
-class PostDeployment(BaseModel):
-    """Post-deployment steps and recommendations."""
-
-    validation: str = Field(
-        ..., description="How to validate entire deployment succeeded"
-    )
-    next_steps: List[str] = Field(
-        default_factory=list, description="Suggested follow-up tasks"
-    )
-    security_recommendations: List[str] = Field(
-        default_factory=list, description="Security best practices to apply"
-    )
-
-
-class SynthesisOutput(BaseModel):
-    """Output from synthesis agent."""
-
-    goal: str = Field(..., description="Original user goal")
-    vendor: str = Field(..., description="Cloud vendor")
-    overview: str = Field(
-        ..., description="High-level description of what plan accomplishes"
-    )
-    architecture: str = Field(
-        ..., description="Brief description of resulting architecture"
-    )
-    prerequisites: List[str] = Field(
-        default_factory=list, description="Global prerequisites for all tasks"
-    )
-    estimated_total_time: str = Field(..., description="Total estimated time")
-    execution_plan: ExecutionPlanDetail = Field(
-        ..., description="Detailed execution plan"
-    )
-    dependencies_graph: Dict[str, List[str]] = Field(
-        ...,
-        description="Task dependency graph (task_id -> list of dependency task_ids)",
-    )
-    post_deployment: PostDeployment = Field(..., description="Post-deployment steps")
-    all_sources: List[Dict[str, str]] = Field(
-        default_factory=list, description="Aggregated sources from all playbooks"
-    )
 
 
 class SynthesisAgent(TracedAgent):
