@@ -4,7 +4,7 @@ Document model for storing ingested documentation.
 Represents a single document (web page, article, etc.) from any source.
 """
 
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Optional
 
 from sqlalchemy import String, Text, Integer, JSON, Index
@@ -46,7 +46,7 @@ class Document(BaseModel):
     # Git SHA from GitHub API (for GitHub sources)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     version_created_at: Mapped[datetime] = mapped_column(
-        nullable=False, default=lambda: datetime.utcnow()
+        nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
     # When this version was created (for temporal queries)
 
@@ -62,7 +62,7 @@ class Document(BaseModel):
 
     # Timestamps
     first_scraped_at: Mapped[datetime] = mapped_column(
-        nullable=False, default=lambda: datetime.utcnow()
+        nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
     # When document was first ingested
     last_scraped_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)

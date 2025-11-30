@@ -18,7 +18,7 @@ def format_search_results_for_llm(results: List[SearchResult]) -> str:
       - Relevance score
 
     Args:
-        results: List of SearchResult objects
+        results: List of SearchResult objects (or RankedSearchResult)
 
     Returns:
         str: Formatted context string
@@ -29,15 +29,18 @@ def format_search_results_for_llm(results: List[SearchResult]) -> str:
     lines = [f"Found {len(results)} relevant documentation sections:", ""]
 
     for i, result in enumerate(results, 1):
+        # Use composite_score if it's a RankedSearchResult, otherwise use score
+        score = getattr(result, "composite_score", result.score)
+
         lines.extend(
             [
-                f"--- Result {i} (score: {result.score:.2f}) ---",
+                f"--- Result {i} (score: {score:.2f}) ---",
                 f"Title: {result.title}",
                 f"Source: {result.source} ({result.vendor})",
                 f"Tags: {', '.join(result.tags) if result.tags else 'None'}",
                 "",
                 "Content:",
-                result.get_full_context(),  # Includes preceding + content + following
+                result.get_full_context(),
                 "",
             ]
         )

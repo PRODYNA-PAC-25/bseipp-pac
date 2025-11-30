@@ -8,7 +8,7 @@ and their metadata from GitHub repositories.
 import time
 from typing import Optional, List, Dict, Any
 
-from github import Github, Repository, ContentFile, GithubException
+from github import Github, Auth, Repository, ContentFile, GithubException
 
 from utils.config import settings
 import logging
@@ -35,7 +35,7 @@ class GitHubClient:
             rate_limit_delay: Delay between API requests in seconds.
         """
         token = personal_access_token or settings.github.personal_access_token
-        self.github = Github(token)
+        self.github = Github(auth=Auth.Token(token))
         self.rate_limit_delay = rate_limit_delay
         logger.info("GitHub client initialized")
 

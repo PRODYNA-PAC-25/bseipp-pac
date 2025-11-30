@@ -4,6 +4,7 @@ from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 
 from logic.llm.traced_agent import TracedAgent
+from logic.llm.model_router import get_model_router, TaskType
 from utils.config import settings
 from utils.logging import Logger
 
@@ -101,6 +102,8 @@ class PlaybookGenerationAgent(TracedAgent):
         """
         Initialize Playbook Generation Agent.
 
+        Uses GPT-4o (standard) for context-rich generation via model router.
+
         Args:
             enable_langfuse: Whether to use Langfuse for tracing
             **agent_kwargs: Additional Agent initialization arguments
@@ -108,14 +111,23 @@ class PlaybookGenerationAgent(TracedAgent):
         # Use the playbook-generation prompt from Langfuse
         prompt_name = settings.langfuse.prompts.PLAYBOOK_GENERATION_PROMPT
 
+        # Use model router to select appropriate model for task
+        model_router = get_model_router()
+        model_config = model_router.get_model_for_task(TaskType.PLAYBOOK_GENERATION)
+
         super().__init__(
             prompt_name=prompt_name,
             enable_langfuse=enable_langfuse,
             output_type=PlaybookGenerationOutput,
+            model_deployment=model_config.deployment_name,
             **agent_kwargs,
         )
 
-        logger.info(f"PlaybookGenerationAgent initialized with prompt: {prompt_name}")
+        logger.info(
+            f"PlaybookGenerationAgent initialized with prompt: {prompt_name}, "
+            f"model: {model_config.deployment_name} "
+            f"(temp={model_config.temperature}, cost=${model_config.estimated_cost_per_1k_tokens}/1K)"
+        )
 
     async def generate_playbook(
         self,
@@ -162,9 +174,9 @@ class PlaybookGenerationAgent(TracedAgent):
             ```
         """
         try:
-            logger.info("  → Playbook Generation Agent called")
-            logger.info(f"    Task: {task_title}")
-            logger.info(f"    Keywords: {', '.join(keywords)}")
+            logger.debug("  → Playbook Generation Agent called")
+            logger.debug(f"    Task: {task_title}")
+            logger.debug(f"    Keywords: {', '.join(keywords)}")
 
             # Prepare structured input for the agent
             user_input = f"""Task ID: {task_id}
@@ -219,11 +231,11 @@ CRITICAL CONSTRAINT: You MUST make EXACTLY 2 search calls, no more. Make them co
 
             output: PlaybookGenerationOutput = result.output
 
-            logger.info("    Output: Playbook created")
-            logger.info(f"      Steps: {len(output.playbook.steps)}")
-            logger.info(f"      Prerequisites: {len(output.playbook.prerequisites)}")
-            logger.info(f"      Sources: {len(output.playbook.sources)}")
-            logger.info(f"      Estimated time: {output.playbook.estimated_time}")
+            logger.debug("    Output: Playbook created")
+            logger.debug(f"      Steps: {len(output.playbook.steps)}")
+            logger.debug(f"      Prerequisites: {len(output.playbook.prerequisites)}")
+            logger.debug(f"      Sources: {len(output.playbook.sources)}")
+            logger.debug(f"      Estimated time: {output.playbook.estimated_time}")
 
             return output
 

@@ -4,7 +4,7 @@ Document version models for historical tracking and audit trail.
 Provides version history storage and change logging for documentation updates.
 """
 
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Optional
 
 from sqlalchemy import String, Text, Integer, Float, ForeignKey, Index
@@ -35,7 +35,7 @@ class DocumentVersion(BaseModel):
     # Version info
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        nullable=False, default=lambda: datetime.utcnow()
+        nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
 
     # Content snapshot
@@ -98,7 +98,7 @@ class DocumentChangeLog(BaseModel):
 
     # Change timestamp
     changed_at: Mapped[datetime] = mapped_column(
-        nullable=False, default=lambda: datetime.utcnow()
+        nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
 
     # Change statistics

@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from logic.llm.traced_agent import TracedAgent
 from logic.llm.agents.playbook_generation_agent import PlaybookGenerationOutput
+from logic.llm.model_router import get_model_router, TaskType
 from utils.config import settings
 from utils.logging import Logger
 
@@ -114,6 +115,8 @@ class SynthesisAgent(TracedAgent):
         """
         Initialize Synthesis Agent.
 
+        Uses GPT-4o (standard) for complex synthesis via model router.
+
         Args:
             enable_langfuse: Whether to use Langfuse for tracing
             **agent_kwargs: Additional Agent initialization arguments
@@ -121,14 +124,23 @@ class SynthesisAgent(TracedAgent):
         # Use the playbook-synthesis prompt from Langfuse
         prompt_name = settings.langfuse.prompts.PLAYBOOK_SYNTHESIS_PROMPT
 
+        # Use model router to select appropriate model for task
+        model_router = get_model_router()
+        model_config = model_router.get_model_for_task(TaskType.SYNTHESIS)
+
         super().__init__(
             prompt_name=prompt_name,
             enable_langfuse=enable_langfuse,
             output_type=SynthesisOutput,
+            model_deployment=model_config.deployment_name,
             **agent_kwargs,
         )
 
-        logger.info(f"SynthesisAgent initialized with prompt: {prompt_name}")
+        logger.info(
+            f"SynthesisAgent initialized with prompt: {prompt_name}, "
+            f"model: {model_config.deployment_name} "
+            f"(temp={model_config.temperature}, cost=${model_config.estimated_cost_per_1k_tokens}/1K)"
+        )
 
     async def synthesize_playbooks(
         self,
@@ -174,10 +186,10 @@ class SynthesisAgent(TracedAgent):
             ```
         """
         try:
-            logger.info("  → Synthesis Agent called")
-            logger.info(f"    Playbooks to synthesize: {len(playbooks)}")
+            logger.debug("  → Synthesis Agent called")
+            logger.debug(f"    Playbooks to synthesize: {len(playbooks)}")
             total_steps = sum(len(pb.playbook.steps) for pb in playbooks)
-            logger.info(f"    Total steps across playbooks: {total_steps}")
+            logger.debug(f"    Total steps across playbooks: {total_steps}")
 
             # Prepare structured input for the agent
             playbooks_summary = []
@@ -265,15 +277,15 @@ NOT like this: "steps": ["Create VNet", "Configure subnet"]"""
 
             output: SynthesisOutput = result.output
 
-            logger.info("    Output: Execution plan created")
-            logger.info(f"      Phases: {len(output.execution_plan.phases)}")
+            logger.debug("    Output: Execution plan created")
+            logger.debug(f"      Phases: {len(output.execution_plan.phases)}")
             for phase in output.execution_plan.phases:
                 tasks_count = len(phase.tasks)
-                logger.info(
+                logger.debug(
                     f"        Phase {phase.phase}: {phase.name} ({tasks_count} tasks)"
                 )
-            logger.info(f"      Total estimated time: {output.estimated_total_time}")
-            logger.info(f"      Global prerequisites: {len(output.prerequisites)}")
+            logger.debug(f"      Total estimated time: {output.estimated_total_time}")
+            logger.debug(f"      Global prerequisites: {len(output.prerequisites)}")
 
             return output
 

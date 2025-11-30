@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from logic.llm.traced_agent import TracedAgent
 from logic.llm.tools.search_tools import detect_vendor
+from logic.llm.model_router import get_model_router, TaskType
 from utils.config import settings
 from utils.logging import Logger
 
@@ -67,6 +68,8 @@ class GoalDecompositionAgent(TracedAgent):
         """
         Initialize Goal Decomposition Agent.
 
+        Uses GPT-4o-mini for cost-efficient goal parsing via model router.
+
         Args:
             enable_langfuse: Whether to use Langfuse for tracing
             **agent_kwargs: Additional Agent initialization arguments
@@ -74,14 +77,23 @@ class GoalDecompositionAgent(TracedAgent):
         # Use the goal-decomposition prompt from Langfuse
         prompt_name = settings.langfuse.prompts.GOAL_DECOMPOSITION_PROMPT
 
+        # Use model router to select appropriate model for task
+        model_router = get_model_router()
+        model_config = model_router.get_model_for_task(TaskType.GOAL_DECOMPOSITION)
+
         super().__init__(
             prompt_name=prompt_name,
             enable_langfuse=enable_langfuse,
             output_type=GoalDecompositionOutput,
+            model_deployment=model_config.deployment_name,
             **agent_kwargs,
         )
 
-        logger.info(f"GoalDecompositionAgent initialized with prompt: {prompt_name}")
+        logger.info(
+            f"GoalDecompositionAgent initialized with prompt: {prompt_name}, "
+            f"model: {model_config.deployment_name} "
+            f"(temp={model_config.temperature}, cost=${model_config.estimated_cost_per_1k_tokens}/1K)"
+        )
 
     async def decompose_goal(
         self,

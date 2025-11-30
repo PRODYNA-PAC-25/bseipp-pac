@@ -35,6 +35,29 @@ pytestmark = pytest.mark.integration
 
 
 @pytest_asyncio.fixture
+async def azure_search_azure_search_db_session(test_engine):
+    """
+    Non-transactional database session for Azure Search tests.
+
+    Azure Search tests need real persisted data since Azure Search is an external service
+    that can't participate in database transactions. This fixture commits data to the database
+    and manually cleans it up after the test.
+    """
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.orm import sessionmaker
+
+    async_session = sessionmaker(
+        test_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+    async with async_session() as session:
+        yield session
+        # Session will be closed automatically
+
+
+@pytest_asyncio.fixture
 async def cleanup_test_index():
     """
     Fixture to ensure test index is cleaned up after tests.
@@ -56,13 +79,14 @@ async def cleanup_test_index():
 
 
 @pytest_asyncio.fixture
-async def test_document(db_session):
+async def test_document(azure_search_azure_search_db_session):
     """
     Create a test document for integration testing.
 
-    Uses realistic content that will produce multiple chunks.
+    Uses a non-transactional session since Azure Search needs persisted data.
+    Cleanup is handled manually after the test.
     """
-    doc_repo = DocumentRepository(db_session)
+    doc_repo = DocumentRepository(azure_search_azure_search_db_session)
 
     # Realistic test content about Azure Virtual Networks
     test_content = """# Azure Virtual Network Overview
@@ -148,9 +172,24 @@ Azure Virtual Networks provide the foundation for building secure, isolated netw
     )
 
     doc = await doc_repo.create(doc_data)
-    await db_session.commit()
+    await azure_search_azure_search_db_session.commit()
 
-    return doc
+    yield doc
+
+    # Cleanup: Delete document and its chunks from database after test
+    try:
+        from data.repositories.chunk_repository import ChunkRepository
+
+        chunk_repo = ChunkRepository(azure_search_azure_search_db_session)
+        chunks = await chunk_repo.get_by_document_id(doc.id)
+        for chunk in chunks:
+            await azure_search_azure_search_db_session.delete(chunk)
+
+        await azure_search_azure_search_db_session.delete(doc)
+        await azure_search_azure_search_db_session.commit()
+        print(f"\n✓ Cleaned up document {doc.id} from database")
+    except Exception as e:
+        print(f"\n⚠️  Failed to clean up document {doc.id}: {e}")
 
 
 class TestAzureSearchIntegration:
@@ -185,7 +224,7 @@ class TestAzureSearchIntegration:
 
     @pytest.mark.asyncio
     async def test_end_to_end_indexing_workflow(
-        self, db_session, test_document, cleanup_test_index
+        self, azure_search_db_session, test_document, cleanup_test_index
     ):
         """
         Test the complete end-to-end workflow with real Azure services.
@@ -207,13 +246,13 @@ class TestAzureSearchIntegration:
         await search_client.create_or_update_index()
 
         # Step 2: Chunk the document
-        chunk_orchestrator = DocumentChunkingOrchestrator(db_session)
+        chunk_orchestrator = DocumentChunkingOrchestrator(azure_search_db_session)
         chunk_result = await chunk_orchestrator.process_document(
             document_id=test_document.id,
             generate_embeddings=False,  # We'll do embeddings in next step
             index_in_search=False,  # We'll index separately
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
         assert chunk_result["status"] == "processed"
         assert chunk_result["chunks_created"] > 0
@@ -222,12 +261,12 @@ class TestAzureSearchIntegration:
         print(f"\n✓ Document chunked into {chunks_created} chunks")
 
         # Verify chunks in database
-        chunk_repo = ChunkRepository(db_session)
+        chunk_repo = ChunkRepository(azure_search_db_session)
         chunks = await chunk_repo.get_by_document_id(test_document.id)
         assert len(chunks) == chunks_created
 
         # Step 3 & 4: Generate embeddings and index (using ChunkIndexingOrchestrator)
-        indexing_orchestrator = ChunkIndexingOrchestrator(db_session)
+        indexing_orchestrator = ChunkIndexingOrchestrator(azure_search_db_session)
 
         index_result = await indexing_orchestrator.index_document(
             document_id=test_document.id,
@@ -235,7 +274,7 @@ class TestAzureSearchIntegration:
             embedding_model="text-embedding-ada-002",
             batch_size=16,
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
         assert index_result["total"] == chunks_created
         assert index_result["embeddings_generated"] == chunks_created
@@ -269,7 +308,7 @@ class TestAzureSearchIntegration:
 
     @pytest.mark.asyncio
     async def test_hybrid_search_query(
-        self, db_session, test_document, cleanup_test_index
+        self, azure_search_azure_search_db_session, test_document, cleanup_test_index
     ):
         """
         Test hybrid search with real Azure services.
@@ -282,32 +321,67 @@ class TestAzureSearchIntegration:
         # Track document for cleanup
         cleanup_test_index.append(test_document.id)
 
-        # Setup: Ensure index exists and document is indexed
+        # Setup: Ensure index exists and clean stale data
         search_client = get_search_client()
         await search_client.create_or_update_index()
 
+        # Clean up any stale data from previous test runs
+        try:
+            await search_client.delete_by_document_id(test_document.id)
+            import asyncio
+
+            await asyncio.sleep(2)
+            print(f"\n✓ Cleaned stale data for document {test_document.id}")
+        except Exception:
+            pass  # No stale data
+
         # Chunk and index the document
-        chunk_orchestrator = DocumentChunkingOrchestrator(db_session)
+        chunk_orchestrator = DocumentChunkingOrchestrator(
+            azure_search_azure_search_db_session
+        )
         await chunk_orchestrator.process_document(
             document_id=test_document.id,
             generate_embeddings=False,
             index_in_search=False,
         )
-        await db_session.commit()
+        await azure_search_azure_search_db_session.commit()
 
         # Generate embeddings and index
-        indexing_orchestrator = ChunkIndexingOrchestrator(db_session)
-        await indexing_orchestrator.index_document(
+        indexing_orchestrator = ChunkIndexingOrchestrator(
+            azure_search_azure_search_db_session
+        )
+        result = await indexing_orchestrator.index_document(
             document_id=test_document.id, generate_embeddings=True
         )
-        await db_session.commit()
+        await azure_search_azure_search_db_session.commit()
 
-        # Wait for indexing to complete (Azure Search has eventual consistency)
-        import asyncio
+        expected_chunks = result["uploaded"]
+        print(f"\n✓ Uploaded {expected_chunks} chunks to Azure Search")
 
-        await asyncio.sleep(
-            15
-        )  # Increased from 5 to 15 seconds for Azure Search indexing
+        # Poll for document to be searchable (eventual consistency)
+        query_interface = SearchQuery()
+        max_retries = 10
+        retry_delay = 3
+
+        for attempt in range(max_retries):
+            await asyncio.sleep(retry_delay)
+
+            test_results = await query_interface.search(
+                query="network security",
+                use_vector=True,
+                top_k=20,
+            )
+
+            found = [r for r in test_results if r.document_id == test_document.id]
+
+            if len(found) > 0:
+                print(f"✓ Document searchable after {(attempt + 1) * retry_delay}s")
+                break
+
+            if attempt < max_retries - 1:
+                print(f"  Polling... ({attempt + 1}/{max_retries})")
+        else:
+            print(f"\n⚠️  Timeout waiting for document {test_document.id}")
 
         # Test 1: Hybrid search with relevant query
         query_interface = SearchQuery()
@@ -389,7 +463,7 @@ class TestAzureSearchIntegration:
 
     @pytest.mark.asyncio
     async def test_search_by_vendor(
-        self, db_session, test_document, cleanup_test_index
+        self, azure_search_db_session, test_document, cleanup_test_index
     ):
         """
         Test vendor-specific search with real Azure services.
@@ -401,19 +475,19 @@ class TestAzureSearchIntegration:
         search_client = get_search_client()
         await search_client.create_or_update_index()
 
-        chunk_orchestrator = DocumentChunkingOrchestrator(db_session)
+        chunk_orchestrator = DocumentChunkingOrchestrator(azure_search_db_session)
         await chunk_orchestrator.process_document(
             document_id=test_document.id,
             generate_embeddings=False,
             index_in_search=False,
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
-        indexing_orchestrator = ChunkIndexingOrchestrator(db_session)
+        indexing_orchestrator = ChunkIndexingOrchestrator(azure_search_db_session)
         await indexing_orchestrator.index_document(
             document_id=test_document.id, generate_embeddings=True
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
         # Wait for indexing
         import asyncio
@@ -435,7 +509,7 @@ class TestAzureSearchIntegration:
 
     @pytest.mark.asyncio
     async def test_reindexing_document(
-        self, db_session, test_document, cleanup_test_index
+        self, azure_search_db_session, test_document, cleanup_test_index
     ):
         """
         Test reindexing a document after updates.
@@ -448,37 +522,47 @@ class TestAzureSearchIntegration:
         # Track document for cleanup
         cleanup_test_index.append(test_document.id)
 
-        # Initial indexing
+        # Setup: Clean stale data first
         search_client = get_search_client()
         await search_client.create_or_update_index()
 
-        chunk_orchestrator = DocumentChunkingOrchestrator(db_session)
+        # Clean up any stale data from previous test runs
+        try:
+            await search_client.delete_by_document_id(test_document.id)
+            import asyncio
+
+            await asyncio.sleep(2)
+            print(f"\n✓ Cleaned stale data for document {test_document.id}")
+        except Exception:
+            pass  # No stale data
+
+        # Initial indexing
+        chunk_orchestrator = DocumentChunkingOrchestrator(azure_search_db_session)
         await chunk_orchestrator.process_document(
             document_id=test_document.id,
             generate_embeddings=False,
             index_in_search=False,
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
-        indexing_orchestrator = ChunkIndexingOrchestrator(db_session)
+        indexing_orchestrator = ChunkIndexingOrchestrator(azure_search_db_session)
         initial_result = await indexing_orchestrator.index_document(
             document_id=test_document.id, generate_embeddings=True
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
         initial_chunks = initial_result["uploaded"]
         print(f"\n✓ Initial indexing: {initial_chunks} chunks")
 
         # Wait for Azure Search indexing to complete (eventual consistency)
-        import asyncio
-
-        await asyncio.sleep(2)
+        await asyncio.sleep(5)
 
         # Delete from search index
         delete_result = await indexing_orchestrator.delete_document_from_index(
             document_id=test_document.id
         )
 
+        # The delete should match what we just uploaded (not stale data from previous runs)
         assert delete_result["deleted"] == initial_chunks
         print(f"✓ Deleted {delete_result['deleted']} chunks from search index")
 
@@ -487,14 +571,14 @@ class TestAzureSearchIntegration:
             document_id=test_document.id,
             generate_embeddings=False,  # Already have embeddings
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
         assert reindex_result["uploaded"] == initial_chunks
         print(f"✓ Reindexed {reindex_result['uploaded']} chunks")
 
     @pytest.mark.asyncio
     async def test_similar_chunks_search(
-        self, db_session, test_document, cleanup_test_index
+        self, azure_search_db_session, test_document, cleanup_test_index
     ):
         """
         Test finding similar chunks using vector similarity.
@@ -506,19 +590,19 @@ class TestAzureSearchIntegration:
         search_client = get_search_client()
         await search_client.create_or_update_index()
 
-        chunk_orchestrator = DocumentChunkingOrchestrator(db_session)
+        chunk_orchestrator = DocumentChunkingOrchestrator(azure_search_db_session)
         await chunk_orchestrator.process_document(
             document_id=test_document.id,
             generate_embeddings=False,
             index_in_search=False,
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
-        indexing_orchestrator = ChunkIndexingOrchestrator(db_session)
+        indexing_orchestrator = ChunkIndexingOrchestrator(azure_search_db_session)
         await indexing_orchestrator.index_document(
             document_id=test_document.id, generate_embeddings=True
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
         # Wait for indexing
         import asyncio
@@ -526,7 +610,7 @@ class TestAzureSearchIntegration:
         await asyncio.sleep(2)
 
         # Get a chunk from the database
-        chunk_repo = ChunkRepository(db_session)
+        chunk_repo = ChunkRepository(azure_search_db_session)
         chunks = await chunk_repo.get_by_document_id(test_document.id)
         reference_chunk = chunks[0]
 
@@ -555,7 +639,7 @@ class TestAzureSearchErrorHandling:
 
     @pytest.mark.asyncio
     async def test_index_chunks_without_embeddings_fails(
-        self, db_session, test_document, cleanup_test_index
+        self, azure_search_db_session, test_document, cleanup_test_index
     ):
         """
         Test that indexing chunks without embeddings fails gracefully.
@@ -564,16 +648,16 @@ class TestAzureSearchErrorHandling:
         cleanup_test_index.append(test_document.id)
 
         # Chunk document without embeddings
-        chunk_orchestrator = DocumentChunkingOrchestrator(db_session)
+        chunk_orchestrator = DocumentChunkingOrchestrator(azure_search_db_session)
         await chunk_orchestrator.process_document(
             document_id=test_document.id,
             generate_embeddings=False,  # No embeddings
             index_in_search=False,
         )
-        await db_session.commit()
+        await azure_search_db_session.commit()
 
         # Try to index without embeddings
-        indexing_orchestrator = ChunkIndexingOrchestrator(db_session)
+        indexing_orchestrator = ChunkIndexingOrchestrator(azure_search_db_session)
 
         with pytest.raises(ValidationException) as exc_info:
             await indexing_orchestrator.index_document(

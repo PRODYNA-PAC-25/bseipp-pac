@@ -19,6 +19,7 @@ from services.main import app
 from data.models import Document, DocumentVersion, DocumentChangeLog
 from data.repositories.document_repository import DocumentRepository
 from data.schemas.document import CreateDocumentSchema
+from utils.database import get_db_session
 
 
 def make_unique_url(base: str) -> str:
@@ -32,11 +33,21 @@ class TestMonitoringAPI:
     """Test suite for monitoring API endpoints."""
 
     @pytest.fixture
-    async def client(self):
-        """Create async HTTP client for testing."""
+    async def client(self, db_session: AsyncSession):
+        """Create async HTTP client for testing with overridden database dependency."""
+
+        # Override FastAPI's database dependency to use test session
+        async def override_get_db_session():
+            yield db_session
+
+        app.dependency_overrides[get_db_session] = override_get_db_session
+
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             yield client
+
+        # Clean up dependency override
+        app.dependency_overrides.clear()
 
     @pytest.fixture
     async def test_document(self, db_session: AsyncSession):

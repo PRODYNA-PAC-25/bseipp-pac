@@ -117,8 +117,6 @@ class PlaybookOrchestrator:
             logger.info("─" * 80)
             logger.info("STEP 1: GOAL DECOMPOSITION")
             logger.info("─" * 80)
-            logger.info("Analyzing user goal and breaking into subtasks...")
-            logger.info("")
 
             goal_decomposition = await self.goal_decomposition_agent.decompose_goal(
                 user_goal=user_goal,
@@ -131,16 +129,17 @@ class PlaybookOrchestrator:
                 trace_id=trace_id,
             )
 
-            logger.info("✓ Goal decomposed successfully")
-            logger.info(f"  Vendor: {goal_decomposition.vendor}")
-            logger.info(f"  Subtasks: {len(goal_decomposition.subtasks)}")
+            logger.info(
+                f"✓ Decomposed into {len(goal_decomposition.subtasks)} subtasks"
+            )
+            logger.debug(f"  Vendor: {goal_decomposition.vendor}")
             for i, subtask in enumerate(goal_decomposition.subtasks, 1):
                 deps_str = (
                     f" (depends on: {', '.join(subtask.dependencies)})"
                     if subtask.dependencies
                     else ""
                 )
-                logger.info(f"    {i}. {subtask.title}{deps_str}")
+                logger.debug(f"    {i}. {subtask.title}{deps_str}")
             logger.info("")
 
             # Step 2: Playbook Generation (for each subtask)
@@ -153,13 +152,8 @@ class PlaybookOrchestrator:
 
             for i, subtask in enumerate(goal_decomposition.subtasks, 1):
                 logger.info(
-                    f"Subtask {i}/{len(goal_decomposition.subtasks)}: {subtask.title}"
+                    f"Generating playbook {i}/{len(goal_decomposition.subtasks)}: {subtask.title}"
                 )
-                logger.info(f"  Description: {subtask.description}")
-                logger.info(f"  Keywords: {', '.join(subtask.keywords)}")
-                logger.info(f"  Complexity: {subtask.complexity}")
-                logger.info("  Generating detailed playbook...")
-                logger.info("")
 
                 playbook = await self.playbook_generation_agent.generate_playbook(
                     task_id=subtask.id,
@@ -179,10 +173,10 @@ class PlaybookOrchestrator:
                 )
 
                 playbooks.append(playbook)
-                logger.info("  ✓ Playbook generated:")
-                logger.info(f"    - Steps: {len(playbook.playbook.steps)}")
-                logger.info(f"    - Sources: {len(playbook.playbook.sources)}")
-                logger.info(f"    - Estimated time: {playbook.playbook.estimated_time}")
+                logger.info(
+                    f"  ✓ Generated ({len(playbook.playbook.steps)} steps, {playbook.playbook.estimated_time})"
+                )
+                logger.debug(f"    - Sources: {len(playbook.playbook.sources)}")
                 logger.info("")
 
             # Build dependency graph
@@ -195,10 +189,6 @@ class PlaybookOrchestrator:
             logger.info("─" * 80)
             logger.info("STEP 3: SYNTHESIS")
             logger.info("─" * 80)
-            logger.info(
-                f"Combining {len(playbooks)} playbooks into unified execution plan..."
-            )
-            logger.info("")
 
             execution_plan = await self.synthesis_agent.synthesize_playbooks(
                 original_goal=user_goal,
@@ -215,19 +205,134 @@ class PlaybookOrchestrator:
                 trace_id=trace_id,
             )
 
-            logger.info("✓ Synthesis complete")
-            logger.info("  Execution plan:")
-            logger.info(f"    - Phases: {len(execution_plan.execution_plan.phases)}")
-            for phase in execution_plan.execution_plan.phases:
-                logger.info(
-                    f"      Phase {phase.phase}: {phase.name} ({len(phase.tasks)} tasks)"
-                )
             logger.info(
-                f"    - Total estimated time: {execution_plan.estimated_total_time}"
+                f"✓ Synthesized into {len(execution_plan.execution_plan.phases)} phases"
             )
-            logger.info(f"    - Prerequisites: {len(execution_plan.prerequisites)}")
             logger.info("")
             logger.info("=" * 80)
+            logger.info("COMPLETE EXECUTION PLAN")
+            logger.info("=" * 80)
+
+            # Pretty-print the entire execution plan with all details
+            import json
+
+            execution_plan_dict = execution_plan.model_dump()
+
+            # Log complete JSON for full inspection (INFO level for easy copy)
+            logger.info("\n" + "─" * 80)
+            logger.info("COMPLETE EXECUTION PLAN (JSON):")
+            logger.info("─" * 80)
+            logger.info(json.dumps(execution_plan_dict, indent=2))
+            logger.info("─" * 80)
+
+            # Log high-level summary (INFO level)
+            logger.info(f"\n📋 Goal: {execution_plan_dict.get('goal', 'N/A')}")
+            logger.info(
+                f"🏢 Vendor: {execution_plan_dict.get('vendor', 'N/A').upper()}"
+            )
+            logger.info(
+                f"⏱️  Total Time: {execution_plan_dict.get('estimated_total_time', 'N/A')}"
+            )
+            logger.info(
+                f"📦 Prerequisites: {len(execution_plan_dict.get('prerequisites', []))}"
+            )
+            logger.info(
+                f"🔄 Phases: {len(execution_plan_dict.get('execution_plan', {}).get('phases', []))}"
+            )
+
+            # Log structured breakdown (DEBUG level for detailed inspection)
+            logger.debug("\n📋 DETAILED BREAKDOWN:")
+            logger.debug("─" * 80)
+
+            # Prerequisites
+            if execution_plan_dict.get("prerequisites"):
+                logger.debug("\n📦 Prerequisites:")
+                for i, prereq in enumerate(execution_plan_dict["prerequisites"], 1):
+                    logger.debug(f"  {i}. {prereq}")
+
+            # Phases and Tasks
+            if execution_plan_dict.get("execution_plan", {}).get("phases"):
+                logger.debug("\n🔄 Execution Phases:")
+                for phase in execution_plan_dict["execution_plan"]["phases"]:
+                    logger.debug(f"\n  Phase {phase['phase']}: {phase['name']}")
+                    logger.debug(f"  ⏱️  {phase.get('estimated_time', 'N/A')}")
+                    logger.debug(f"  📝 {phase.get('description', 'N/A')}")
+
+                    if phase.get("tasks"):
+                        logger.debug(f"  \n  Tasks ({len(phase['tasks'])}):")
+                        for task in phase["tasks"]:
+                            logger.debug(
+                                f"\n    🎯 {task.get('task_id', 'N/A')}: {task.get('title', 'N/A')}"
+                            )
+                            if task.get("why_first"):
+                                logger.debug(f"       Why: {task['why_first']}")
+
+                            # Log ALL steps with full details
+                            if task.get("steps"):
+                                logger.debug(f"       Steps ({len(task['steps'])}):")
+                                for step in task["steps"]:
+                                    if isinstance(step, dict):
+                                        logger.debug(
+                                            f"\n         Step {step.get('step', '?')}: {step.get('title', 'N/A')}"
+                                        )
+                                        if step.get("description"):
+                                            logger.debug(
+                                                f"         📝 {step['description']}"
+                                            )
+
+                                        # Commands
+                                        if step.get("commands"):
+                                            logger.debug("         💻 Commands:")
+                                            for cmd in step["commands"]:
+                                                logger.debug(f"            $ {cmd}")
+
+                                        # Code snippets
+                                        if step.get("code_snippets"):
+                                            for snippet in step["code_snippets"]:
+                                                lang = snippet.get("language", "bash")
+                                                code = snippet.get("code", "")
+                                                logger.debug(
+                                                    f"         📄 {lang.upper()} Code:"
+                                                )
+                                                for line in code.split("\n"):
+                                                    logger.debug(f"            {line}")
+
+                                        # Verification
+                                        if step.get("verification"):
+                                            logger.debug(
+                                                f"         ✅ Verify: {step['verification']}"
+                                            )
+
+                                        # Troubleshooting
+                                        if step.get("troubleshooting"):
+                                            logger.debug("         🔧 Troubleshooting:")
+                                            for issue in step["troubleshooting"]:
+                                                logger.debug(f"            - {issue}")
+                                    else:
+                                        logger.debug(f"         - {step}")
+
+            # Dependencies
+            if execution_plan_dict.get("dependencies_graph"):
+                logger.debug("\n🔗 Task Dependencies:")
+                for task_id, deps in execution_plan_dict["dependencies_graph"].items():
+                    if deps:
+                        logger.debug(f"  {task_id} depends on: {', '.join(deps)}")
+
+            # Sources
+            if execution_plan_dict.get("all_sources"):
+                logger.debug(
+                    f"\n📚 Documentation Sources ({len(execution_plan_dict['all_sources'])}):"
+                )
+                for source in execution_plan_dict["all_sources"][:10]:  # Show first 10
+                    logger.debug(
+                        f"  - {source.get('title', 'Unknown')} ({source.get('source', 'Unknown')})"
+                    )
+                if len(execution_plan_dict["all_sources"]) > 10:
+                    logger.debug(
+                        f"  ... and {len(execution_plan_dict['all_sources']) - 10} more sources"
+                    )
+
+            logger.info("\n" + "=" * 80)
             logger.info("PLAYBOOK GENERATION COMPLETED SUCCESSFULLY")
             logger.info("=" * 80)
             logger.info("")

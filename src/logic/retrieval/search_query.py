@@ -154,6 +154,83 @@ class SearchResult:
         return " ".join(parts)
 
 
+@dataclass
+class RankedSearchResult(SearchResult):
+    """
+    SearchResult extended with LLM-based reranking scores.
+
+    Extends the base SearchResult with three scoring dimensions:
+    - actionability: Does it contain concrete steps/commands? (1-5)
+    - topical_fit: Does it match the specific goal? (1-5)
+    - temporal_fit: Is it current/up-to-date? (1-5)
+
+    The composite_score combines the original search score with LLM scores
+    using weighted averaging for final ranking.
+    """
+
+    # Reranking scores (1-5 scale)
+    actionability: int = 3
+    topical_fit: int = 3
+    temporal_fit: int = 3
+
+    # Composite score (0-1 scale, weighted combination)
+    composite_score: float = 0.0
+
+    # LLM reasoning for the scores
+    reasoning: str = ""
+
+    @classmethod
+    def from_search_result(
+        cls,
+        search_result: SearchResult,
+        actionability: int = 3,
+        topical_fit: int = 3,
+        temporal_fit: int = 3,
+        composite_score: float = 0.0,
+        reasoning: str = "",
+    ) -> "RankedSearchResult":
+        """
+        Create RankedSearchResult from a SearchResult with ranking scores.
+
+        Args:
+            search_result: Base SearchResult from search
+            actionability: LLM score for actionability (1-5)
+            topical_fit: LLM score for topical fit (1-5)
+            temporal_fit: LLM score for temporal fit (1-5)
+            composite_score: Weighted composite score (0-1)
+            reasoning: LLM explanation for scores
+
+        Returns:
+            RankedSearchResult: Extended result with ranking scores
+        """
+        return cls(
+            # Copy all fields from SearchResult
+            chunk_id=search_result.chunk_id,
+            document_id=search_result.document_id,
+            chunk_index=search_result.chunk_index,
+            content=search_result.content,
+            title=search_result.title,
+            score=search_result.score,
+            source=search_result.source,
+            vendor=search_result.vendor,
+            tags=search_result.tags,
+            document_version=search_result.document_version,
+            git_sha=search_result.git_sha,
+            content_type=search_result.content_type,
+            chunking_strategy=search_result.chunking_strategy,
+            preceding_context=search_result.preceding_context,
+            following_context=search_result.following_context,
+            last_scraped_at=search_result.last_scraped_at,
+            indexed_at=search_result.indexed_at,
+            # Add ranking fields
+            actionability=actionability,
+            topical_fit=topical_fit,
+            temporal_fit=temporal_fit,
+            composite_score=composite_score,
+            reasoning=reasoning,
+        )
+
+
 class SearchQuery:
     """
     High-level interface for searching indexed chunks.

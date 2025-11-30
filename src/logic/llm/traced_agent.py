@@ -3,6 +3,7 @@ from functools import update_wrapper
 from typing import Any, Callable, Literal, ParamSpec, TypeVar, Union
 from uuid import uuid4
 
+import httpx
 from langfuse import Langfuse
 from openai import AsyncAzureOpenAI
 from pydantic_ai import Agent
@@ -72,6 +73,7 @@ class TracedAgent(Agent):
         enable_langfuse: bool = True,
         output_type: OutputSpec = str,
         model_provider: Literal["azure_openai"] = "azure_openai",
+        model_deployment: str | None = None,  # Override for multi-model routing
         trace_name: str | None = None,
         prompt_version: str | None = None,
         prompt_label: str | None = None,
@@ -109,7 +111,9 @@ class TracedAgent(Agent):
             self.prompt_label,
             self.template_vars,
         )
-        model = self._create_model(model_provider=model_provider)
+        model = self._create_model(
+            model_provider=model_provider, model_deployment=model_deployment
+        )
 
         super().__init__(
             model=model,
@@ -150,15 +154,31 @@ class TracedAgent(Agent):
         return result
 
     @staticmethod
-    def _create_model(model_provider: Literal["azure_openai"] = "azure_openai"):
+    def _create_model(
+        model_provider: Literal["azure_openai"] = "azure_openai",
+        model_deployment: str | None = None,
+    ):
         if model_provider == "azure_openai":
-            chat_deployment = settings.azure_openai.chat_deployment
+            # Use override deployment or default from settings
+            chat_deployment = model_deployment or settings.azure_openai.chat_deployment
 
             client = AsyncAzureOpenAI(
                 azure_endpoint=settings.azure_openai.endpoint,
                 api_version=settings.azure_openai.api_version,
                 api_key=settings.AZURE_OPENAI_KEY,
+                max_retries=5,  # Retry up to 5 times on rate limits (429 errors)
+                timeout=httpx.Timeout(
+                    60.0, connect=10.0
+                ),  # 60s total, 10s connect timeout
+                http_client=httpx.AsyncClient(
+                    limits=httpx.Limits(
+                        max_connections=10,  # Max concurrent connections
+                        max_keepalive_connections=5,  # Keep-alive pool size
+                    )
+                ),
             )
+
+            logger.debug(f"Using Azure OpenAI deployment: {chat_deployment}")
 
             return OpenAIChatModel(
                 chat_deployment,
@@ -219,7 +239,7 @@ class TracedAgent(Agent):
         from pydantic import BaseModel
         import json
 
-        if output_type is None or output_type == str:
+        if output_type is None or output_type is str:
             return ""
 
         # Check if it's a Pydantic model

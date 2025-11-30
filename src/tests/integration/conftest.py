@@ -92,9 +92,12 @@ async def setup_database(test_engine):
 
 @pytest_asyncio.fixture(scope="function")
 async def transactional_session(test_engine, setup_database):
-    """Each test gets its own connection and transaction."""
+    """Each test gets its own connection and transaction that always rolls back."""
     async with test_engine.connect() as conn:
-        async with conn.begin():
+        # Start a transaction that will be rolled back after the test
+        trans = await conn.begin()
+
+        try:
             session = AsyncSession(
                 bind=conn,
                 expire_on_commit=False,
@@ -102,10 +105,14 @@ async def transactional_session(test_engine, setup_database):
                 join_transaction_mode="create_savepoint",
             )
 
-            try:
-                yield session
-            finally:
-                await session.close()
+            yield session
+
+            await session.close()
+        finally:
+            # Always rollback to ensure test isolation
+            # This undoes any commits made during the test
+            if trans.is_active:
+                await trans.rollback()
 
 
 @pytest_asyncio.fixture

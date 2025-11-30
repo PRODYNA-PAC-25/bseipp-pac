@@ -7,6 +7,7 @@ from pydantic import Field
 from pydantic_ai import RunContext
 
 from logic.retrieval.search_query import SearchQuery, SearchFilters
+from logic.retrieval.reranker import get_reranker
 from logic.llm.traced_agent import AgentDeps
 from utils.logging import Logger
 
@@ -38,28 +39,31 @@ async def search_documents(
         str: Formatted search results with context
     """
     try:
-        logger.info("")
-        logger.info("      🔍 search_documents tool called")
-        logger.info(f"        Query: {query[:80]}{'...' if len(query) > 80 else ''}")
-        logger.info(f"        Top-K: {top_k}")
+        logger.debug("")
+        logger.debug("      🔍 search_documents tool called")
+        logger.debug(f"        Query: {query[:80]}{'...' if len(query) > 80 else ''}")
+        logger.debug(f"        Top-K: {top_k}")
 
-        # Limit top_k to reasonable range
+        # Limit top_k to reasonable range for final results
         top_k = max(1, min(top_k, 10))
+
+        # Fetch more results for reranking (2x the final count)
+        fetch_k = top_k * 2  # e.g., fetch 20 to rerank to top 10
 
         # Auto-detect vendor if not provided
         if not vendor:
             vendor = detect_vendor(query)
             if vendor:
-                logger.info(f"        Auto-detected vendor: {vendor}")
+                logger.debug(f"        Auto-detected vendor: {vendor}")
 
         # Expand query for better results
         expanded_query = expand_query(query)
         if expanded_query != query:
-            logger.info(f"        Expanded query: {expanded_query[:80]}...")
+            logger.debug(f"        Expanded query: {expanded_query[:80]}...")
 
         # Choose search strategy
         search_strategy = choose_search_strategy(query)
-        logger.info(f"        Strategy: {search_strategy}")
+        logger.debug(f"        Strategy: {search_strategy}")
 
         # Build filters
         filters = None
@@ -70,27 +74,28 @@ async def search_documents(
         search_query = SearchQuery()
 
         # Try primary search with chosen strategy
+        # Fetch more results than needed for better reranking
         if search_strategy == "hybrid":
             results = await search_query.search(
-                query=expanded_query, filters=filters, top_k=top_k, use_vector=True
+                query=expanded_query, filters=filters, top_k=fetch_k, use_vector=True
             )
         elif search_strategy == "vector":
             results = await search_query.vector_search(
-                query=expanded_query, filters=filters, top_k=top_k
+                query=expanded_query, filters=filters, top_k=fetch_k
             )
         elif search_strategy == "keyword":
             results = await search_query.keyword_search(
-                query=expanded_query, filters=filters, top_k=top_k
+                query=expanded_query, filters=filters, top_k=fetch_k
             )
         else:
             # Default to hybrid
             results = await search_query.search(
-                query=expanded_query, filters=filters, top_k=top_k, use_vector=True
+                query=expanded_query, filters=filters, top_k=fetch_k, use_vector=True
             )
 
         # Fallback search if no results
         if not results and filters:
-            logger.info("        No results found, trying fallback search...")
+            logger.debug("        No results found, trying fallback search...")
 
             # First fallback: remove tags filter
             if filters.tags:
@@ -98,15 +103,15 @@ async def search_documents(
                 results = await search_query.search(
                     query=expanded_query,
                     filters=relaxed_filters,
-                    top_k=top_k,
+                    top_k=fetch_k,
                     use_vector=True,
                 )
 
             # Second fallback: remove all filters
             if not results:
-                logger.info("        Trying without filters...")
+                logger.debug("        Trying without filters...")
                 results = await search_query.search(
-                    query=expanded_query, filters=None, top_k=top_k, use_vector=True
+                    query=expanded_query, filters=None, top_k=fetch_k, use_vector=True
                 )
 
         # If still no results, suggest alternatives
@@ -119,13 +124,32 @@ async def search_documents(
                 + "\n".join(f"- {alt}" for alt in alternative_queries)
             )
 
+        # Rerank results for improved quality
+        # Fetch 2x more from search, then LLM reranks to best top_k
+        logger.debug(f"        🔄 Reranking {len(results)} results to top {top_k}...")
+        reranker = get_reranker()
+
+        try:
+            # Rerank SearchResult objects directly
+            results = await reranker.rerank(
+                query=query,
+                documents=results,  # Pass SearchResult objects
+                top_n=top_k,  # Return only top_k RankedSearchResult objects
+                vendor=vendor,
+            )
+            logger.debug(f"        ✓ Reranked to top {len(results)} results")
+        except Exception as e:
+            logger.warning(f"        ⚠ Reranking failed, using original scores: {e}")
+            # Keep top_k original SearchResult objects
+            results = results[:top_k]
+
         # Format results for LLM
         from logic.llm.tools.formatting import format_search_results_for_llm
 
         formatted = format_search_results_for_llm(results)
 
-        logger.info(f"        ✓ Returned {len(results)} results")
-        logger.info("")
+        logger.debug(f"        ✓ Returned {len(results)} results")
+        logger.debug("")
         return formatted
 
     except Exception as e:

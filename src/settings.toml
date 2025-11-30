@@ -24,6 +24,7 @@ TEST_PROMPT = "test-prompt"
 GOAL_DECOMPOSITION_PROMPT = "goal-decomposition"
 PLAYBOOK_GENERATION_PROMPT = "playbook-generation"
 PLAYBOOK_SYNTHESIS_PROMPT = "playbook-synthesis"
+DOCUMENT_RERANKING_PROMPT = "document-reranking"
 
 ###### GITHUB ######
 
@@ -51,6 +52,34 @@ embedding_deployment = "text-embedding-ada-002"
 # Chat model for RAG agent - using gpt-4o for better structured output support
 chat_deployment = "gpt-4o"
 api_version = "2024-08-01-preview"
+
+# Multi-Model Routing Strategy
+# Use different models for different tasks to optimize cost and performance
+[default.azure_openai.models]
+# Fast, cheap model for parsing and classification
+mini = "gpt-4o-mini"
+# Standard model for most tasks
+standard = "gpt-4o"
+# Large model for complex reasoning and synthesis (if deployed)
+large = "gpt-4o"  # Change to gpt-4o-large when deployed
+
+# Model Selection by Agent
+[default.azure_openai.agent_models]
+goal_decomposition = "mini"      # Simple parsing task
+playbook_generation = "standard" # Needs context understanding
+synthesis = "standard"           # Complex reasoning
+reranking = "mini"              # Fast scoring task
+
+# Dynamic LLM Parameters by Task Type
+[default.llm_params]
+# Goal decomposition: deterministic, structured output
+goal_decomposition = { temperature = 0.1, top_p = 0.95, max_tokens = 2000 }
+# Playbook generation: balanced creativity and accuracy
+playbook_generation = { temperature = 0.3, top_p = 0.9, max_tokens = 4000 }
+# Synthesis: slightly more creative for combining information
+synthesis = { temperature = 0.4, top_p = 0.9, max_tokens = 6000 }
+# Reranking: very deterministic scoring (increased tokens for larger document sets)
+reranking = { temperature = 0.0, top_p = 1.0, max_tokens = 2000 }
 
 ###### MONITORING & VERSIONING ######
 

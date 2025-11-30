@@ -35,6 +35,7 @@ PROMPT_FILES = {
     "goal-decomposition": "langfuse/goal-decomposition.md",
     "playbook-generation": "langfuse/playbook-generation.md",
     "playbook-synthesis": "langfuse/playbook-synthesis.md",
+    "document-reranking": "langfuse/document-reranking.md",
 }
 
 
