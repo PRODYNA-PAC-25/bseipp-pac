@@ -34,11 +34,134 @@ temp_clone_dir = "/tmp/pac_clones"
 shallow_clone = true
 default_branch = "main"
 
+# AWS defaults (all AWS repos inherit these unless overridden)
+[default.github.aws_defaults]
+owner = "awsdocs"
+base_path = "doc_source"
+branch = "master"
+
 [default.github.repos.azure]
 owner = "MicrosoftDocs"
 name = "azure-docs"
 base_path = "articles"
 branch = "main"
+
+# AWS Documentation Repositories
+# Note: All AWS repos use defaults from [default.github.aws_defaults]
+# Only 'name' needs to be specified for each repo
+
+# Core Compute & Networking
+[default.github.repos.aws_ec2]
+name = "amazon-ec2-user-guide"
+
+[default.github.repos.aws_lambda]
+name = "aws-lambda-developer-guide"
+branch = "main"
+base_path = ""
+
+[default.github.repos.aws_ecs]
+name = "amazon-ecs-developer-guide"
+
+[default.github.repos.aws_eks]
+name = "amazon-eks-user-guide"
+branch = "mainline"
+base_path = ""
+
+[default.github.repos.aws_elastic_beanstalk]
+name = "aws-elastic-beanstalk-developer-guide"
+
+[default.github.repos.aws_vpc]
+name = "amazon-vpc-user-guide"
+
+# Storage
+[default.github.repos.aws_s3]
+name = "amazon-s3-userguide"
+branch = "main"
+
+[default.github.repos.aws_efs]
+name = "amazon-efs-user-guide"
+
+# Databases
+[default.github.repos.aws_rds]
+name = "amazon-rds-user-guide"
+
+[default.github.repos.aws_dynamodb]
+name = "amazon-dynamodb-developer-guide"
+
+[default.github.repos.aws_aurora]
+name = "amazon-aurora-user-guide"
+
+[default.github.repos.aws_redshift]
+name = "amazon-redshift-management-guide"
+
+[default.github.repos.aws_elasticache]
+name = "amazon-elasticache-docs"
+
+# Security & Identity
+[default.github.repos.aws_iam]
+name = "iam-user-guide"
+branch = "main"
+
+[default.github.repos.aws_kms]
+name = "aws-kms-developer-guide"
+
+[default.github.repos.aws_secrets_manager]
+name = "aws-secrets-manager-docs"
+branch = "main"
+
+[default.github.repos.aws_waf]
+name = "aws-waf-and-shield-advanced-developer-guide"
+
+# Monitoring & Management
+[default.github.repos.aws_cloudwatch]
+name = "amazon-cloudwatch-user-guide"
+
+[default.github.repos.aws_cloudtrail]
+name = "aws-cloudtrail-user-guide"
+
+[default.github.repos.aws_systems_manager]
+name = "aws-systems-manager-user-guide"
+branch = "main"
+
+[default.github.repos.aws_cloudformation]
+name = "aws-cloudformation-user-guide"
+branch = "main"
+
+# Application Integration
+[default.github.repos.aws_sqs]
+name = "amazon-sqs-developer-guide"
+
+[default.github.repos.aws_sns]
+name = "amazon-sns-developer-guide"
+branch = "main"
+base_path = ""
+
+[default.github.repos.aws_eventbridge]
+name = "amazon-eventbridge-user-guide"
+
+# Analytics & ML
+[default.github.repos.aws_sagemaker]
+name = "amazon-sagemaker-developer-guide"
+
+[default.github.repos.aws_athena]
+name = "amazon-athena-user-guide"
+branch = "main"
+
+[default.github.repos.aws_glue]
+name = "aws-glue-developer-guide"
+
+# Developer Tools
+[default.github.repos.aws_codepipeline]
+name = "aws-codepipeline-user-guide"
+base_path = ""
+
+[default.github.repos.aws_codebuild]
+name = "aws-codebuild-user-guide"
+branch = "main"
+
+[default.github.repos.aws_codedeploy]
+name = "aws-codedeploy-user-guide"
+base_path = ""
 
 [default.azure_search]
 endpoint = "https://search-bseipp-pac-2025.search.windows.net"

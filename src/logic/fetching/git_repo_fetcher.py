@@ -82,14 +82,15 @@ class GitRepoFetcher(BaseDocumentFetcher):
         self.repo_path: Optional[Path] = None
 
     def fetch_documents(
-        self, limit: Optional[int] = None, file_pattern: str = "**/*.md"
+        self, limit: Optional[int] = None, file_pattern: str = "**/*.md,**/*.adoc"
     ) -> List[DocumentFetchResult]:
         """
-        Clone repository and fetch all Markdown documents.
+        Clone repository and fetch all Markdown and AsciiDoc documents.
 
         Args:
             limit: Maximum number of documents to fetch (for testing)
-            file_pattern: Glob pattern for files to fetch (default: "**/*.md")
+            file_pattern: Glob pattern for files to fetch (default: "**/*.md,**/*.adoc")
+                         Can use multiple patterns separated by comma
 
         Returns:
             List of DocumentFetchResult objects
@@ -98,9 +99,26 @@ class GitRepoFetcher(BaseDocumentFetcher):
             # Clone repository
             self._clone_repository()
 
-            # Find all Markdown files
-            markdown_files = self._find_markdown_files(file_pattern)
-            logger.info(f"Found {len(markdown_files)} markdown files in repository")
+            # Support multiple file patterns (e.g., "**/*.md,**/*.adoc")
+            patterns = [p.strip() for p in file_pattern.split(",")]
+
+            # Find all matching files
+            all_files = []
+            for pattern in patterns:
+                files = self._find_markdown_files(pattern)
+                all_files.extend(files)
+
+            # Remove duplicates while preserving order
+            seen = set()
+            markdown_files = []
+            for f in all_files:
+                if f not in seen:
+                    seen.add(f)
+                    markdown_files.append(f)
+
+            logger.info(
+                f"Found {len(markdown_files)} documentation files in repository"
+            )
 
             # Limit if specified
             if limit:
@@ -410,7 +428,7 @@ def get_git_fetcher_for_source(source: str) -> GitRepoFetcher:
     Factory function to create Git fetcher for any configured source.
 
     Args:
-        source: Source name (e.g., "azure", "aws")
+        source: Source name (e.g., "azure", "aws_ec2", "aws_s3")
 
     Returns:
         GitRepoFetcher instance
@@ -418,11 +436,36 @@ def get_git_fetcher_for_source(source: str) -> GitRepoFetcher:
     Raises:
         ValueError: If source not configured
     """
-    if source == "azure":
-        return get_azure_git_fetcher()
+    github_config = settings.github
+    source_config = getattr(github_config.repos, source, None)
 
-    # Add more sources as needed
-    # elif source == "aws":
-    #     return get_aws_git_fetcher()
+    if not source_config:
+        raise ValueError(f"No Git fetcher configuration found for source: {source}")
 
-    raise ValueError(f"No Git fetcher configuration found for source: {source}")
+    # Apply AWS defaults if source starts with "aws_"
+    if source.startswith("aws_"):
+        aws_defaults = getattr(github_config, "aws_defaults", None)
+        if aws_defaults:
+            owner = source_config.get("owner", aws_defaults.owner)
+            base_path = source_config.get("base_path", aws_defaults.base_path)
+            branch = source_config.get("branch", aws_defaults.branch)
+        else:
+            owner = source_config.owner
+            base_path = source_config.base_path
+            branch = getattr(source_config, "branch", github_config.default_branch)
+    else:
+        owner = source_config.owner
+        base_path = source_config.base_path
+        branch = getattr(source_config, "branch", github_config.default_branch)
+
+    # Construct repo URL
+    repo_url = f"https://github.com/{owner}/{source_config.name}.git"
+
+    return GitRepoFetcher(
+        source_name=source,
+        repo_url=repo_url,
+        base_path=base_path,
+        branch=branch,
+        temp_dir=getattr(github_config, "temp_clone_dir", None),
+        shallow_clone=getattr(github_config, "shallow_clone", True),
+    )

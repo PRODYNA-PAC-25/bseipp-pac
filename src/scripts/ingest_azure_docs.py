@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
 """
-Bulk Document Ingestion Script
+Azure Documentation Ingestion Script
 
-Orchestrates the complete pipeline: fetch documents → store in DB → chunk → embed → index
+Orchestrates the complete pipeline for Azure docs: fetch documents → store in DB → chunk → embed → index
 
 Usage:
     # Fetch and store only (fast, no costs)
-    python scripts/bulk_ingest.py --source azure
+    poetry run python scripts/ingest_azure_docs.py --source azure
 
     # Complete pipeline (fetch + process + embed + index)
-    python scripts/bulk_ingest.py --source azure --process
+    poetry run python scripts/ingest_azure_docs.py --source azure --process
 
     # Test with limited documents
-    python scripts/bulk_ingest.py --source azure --limit 10 --process
+    poetry run python scripts/ingest_azure_docs.py --source azure --limit 10 --process
 
     # Dry run
-    python scripts/bulk_ingest.py --source azure --dry-run --limit 100
+    poetry run python scripts/ingest_azure_docs.py --source azure --dry-run --limit 100
 
     # Resume interrupted ingestion
-    python scripts/bulk_ingest.py --source azure --resume --process
+    poetry run python scripts/ingest_azure_docs.py --source azure --resume --process
+
+Note: For AWS documentation, use scripts/ingest_aws_docs.py
 """
 
 import argparse
@@ -274,8 +276,6 @@ class BulkIngestionOrchestrator:
             return
 
         async with get_db_session_ctx() as session:
-            doc_repo = DocumentRepository(session)
-
             # Get count before deletion
             from sqlalchemy import select, func, text
             from data.models import Document
@@ -405,7 +405,7 @@ class BulkIngestionOrchestrator:
             self.logger.info(f"Processing {len(pending_docs)} pending documents")
 
             # Create progress bar
-            pbar = self._create_progress_bar(
+            self._create_progress_bar(
                 "processing", len(pending_docs), "Processing documents"
             )
 
@@ -667,7 +667,7 @@ async def main():
     )
 
     try:
-        stats = await orchestrator.run()
+        await orchestrator.run()
         sys.exit(0)
     except KeyboardInterrupt:
         print("\n\nInterrupted by user. State saved for resume.")

@@ -258,7 +258,7 @@ def get_github_fetcher_for_source(source: str) -> GitHubDocumentFetcher:
     Factory function to create a GitHub fetcher for a given source from configuration.
 
     Args:
-        source: Source name (e.g., "azure", "aws")
+        source: Source name (e.g., "azure", "aws_ec2", "aws_s3")
 
     Returns:
         Configured GitHubDocumentFetcher
@@ -270,9 +270,22 @@ def get_github_fetcher_for_source(source: str) -> GitHubDocumentFetcher:
     if not source_config:
         raise ValueError(f"No GitHub configuration found for source: {source}")
 
+    # Apply AWS defaults if source starts with "aws_"
+    if source.startswith("aws_"):
+        aws_defaults = getattr(settings.github, "aws_defaults", None)
+        if aws_defaults:
+            owner = source_config.get("owner", aws_defaults.owner)
+            base_path = source_config.get("base_path", aws_defaults.base_path)
+        else:
+            owner = source_config.owner
+            base_path = source_config.get("base_path", "")
+    else:
+        owner = source_config.owner
+        base_path = source_config.get("base_path", "")
+
     return GitHubDocumentFetcher(
         source_name=source,
-        owner=source_config.owner,
+        owner=owner,
         repo_name=source_config.name,
-        base_path=source_config.get("base_path", ""),
+        base_path=base_path,
     )
