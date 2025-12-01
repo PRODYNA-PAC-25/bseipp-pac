@@ -321,6 +321,9 @@ Comprehensive documentation is available throughout the repository:
 
 ### Intelligent Document Processing
 - **Multi-source fetching**: GitHub API & Git clone for Azure, AWS, GCP docs
+  - **Azure**: Microsoft Azure documentation (azure-docs)
+  - **AWS**: 30 AWS service repositories (EC2, Lambda, S3, RDS, IAM, CloudFormation, and more)
+  - **GCP**: Google Cloud Platform documentation (configurable)
 - **Hybrid fetching strategy**: Fast git clone for bulk ingestion, API for incremental updates
 - **Versioning**: Track document changes via git SHA and content hash
 - **Metadata enrichment**: Frontmatter parsing, auto-tag generation

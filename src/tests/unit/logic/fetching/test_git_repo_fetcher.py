@@ -228,6 +228,11 @@ class TestFactoryFunctions:
     @patch("logic.fetching.git_repo_fetcher.settings")
     def test_get_git_fetcher_for_source_invalid(self, mock_settings):
         """Test factory function with invalid source."""
+        # Configure mock to raise AttributeError for invalid_source
+        # which causes getattr() to return None
+        mock_repos = Mock(spec=[])  # Empty spec means no attributes
+        mock_settings.github.repos = mock_repos
+
         with pytest.raises(ValueError, match="No Git fetcher configuration found"):
             get_git_fetcher_for_source("invalid_source")
 

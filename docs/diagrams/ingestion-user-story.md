@@ -36,7 +36,7 @@ sequenceDiagram
 
 ## Workflow Summary
 
-1. **User triggers ingestion** for a source (azure, aws, gcp)
+1. **User triggers ingestion** for a source (azure, aws_ec2, aws_s3, aws_lambda, etc., gcp)
 
 2. **Fetching**: Document Fetcher retrieves docs using git clone (bulk) or GitHub API (incremental)
 
