@@ -42,7 +42,7 @@ torch==2.8.0
 
 # Utilities
 python-dotenv==1.0.0
-dynaconf==3.2.4  # Configuration management
+dynaconf==3.2.13  # Configuration management
 pyyaml==6.0.1
 python-multipart==0.0.6
 aiofiles==23.2.1
