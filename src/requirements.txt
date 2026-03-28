@@ -52,7 +52,7 @@ opencensus-ext-azure==1.1.13  # Application Insights
 python-json-logger==2.0.7
 
 # Security
-cryptography==41.0.7
+cryptography==46.0.6
 
 # API Documentation
 scalar-fastapi==0.0.4  # API documentation UI
