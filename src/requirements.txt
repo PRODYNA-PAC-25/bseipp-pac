@@ -37,7 +37,7 @@ PyGithub==2.1.1
 
 # NLP & ML
 sentence-transformers==2.2.2  # For semantic chunking & reranking
-transformers==4.35.2
+transformers==5.0.0rc3
 torch==2.8.0
 
 # Utilities
